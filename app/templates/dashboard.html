@@ -2,150 +2,140 @@
 
 {% block title %}Dashboard — NEXUS Cloud{% endblock %}
 {% block page_title %}Overview Dashboard{% endblock %}
-{% block page_subtitle %}Live SQLite telemetry for simulated tasks, virtual machines, and scheduling experiments{% endblock %}
+{% block page_subtitle %}A clear view of scheduling performance and simulated resource health{% endblock %}
 
 {% block content %}
-<section class="nexus-banner mb-4" aria-label="Simulation Notice">
-    <div class="banner-content">
-        <div class="banner-badge">Simulator Active</div>
-        <div>
-            <h2 class="banner-title">NEXUS Cloud Resource Allocation Overview</h2>
-            <p class="banner-text mb-0">
-                {{ stats.simulation_disclaimer }}
-                Metrics and charts below reflect actual database records and recorded simulation runs.
-            </p>
-        </div>
+<!-- Compact operational pulse -->
+<section class="dashboard-metric-strip mb-4" aria-label="Operational summary">
+    <div class="strip-metric">
+        <span class="strip-dot strip-dot-green" aria-hidden="true"></span>
+        <span class="strip-label">Completed</span>
+        <strong id="metric-completed-tasks">{{ stats.completed_tasks }}</strong>
     </div>
-    <div class="banner-actions d-flex gap-2 flex-wrap">
+    <div class="strip-metric">
+        <span class="strip-dot strip-dot-ochre" aria-hidden="true"></span>
+        <span class="strip-label">Pending</span>
+        <strong id="metric-pending-tasks">{{ stats.pending_tasks }}</strong>
+    </div>
+    <div class="strip-metric">
+        <span class="strip-dot strip-dot-blue" aria-hidden="true"></span>
+        <span class="strip-label">RAM utilization</span>
+        <strong id="metric-ram-utilization">{{ "%.1f"|format(stats.ram_utilization) }}%</strong>
+    </div>
+    <div class="strip-metric">
+        <span class="strip-dot strip-dot-red" aria-hidden="true"></span>
+        <span class="strip-label">Deadline violations</span>
+        <strong id="metric-deadline-violations" class="metric-alert">{{ stats.deadline_violations }}</strong>
+    </div>
+    <div class="strip-metric">
+        <span class="strip-dot strip-dot-green" aria-hidden="true"></span>
+        <span class="strip-label">Recorded runs</span>
+        <strong id="metric-total-runs">{{ stats.total_runs }}</strong>
+    </div>
+    <div class="strip-actions">
         <a href="{{ url_for('scheduling.scheduler_page') }}" class="btn btn-outline-primary btn-sm">Open Scheduler</a>
-        <button type="button" class="btn btn-primary btn-sm nexus-btn-primary" id="refreshStatsBtn">Refresh Metrics</button>
+        <button type="button" class="btn btn-primary btn-sm nexus-btn-primary" id="refreshStatsBtn">Refresh</button>
     </div>
 </section>
 
-<!-- KPI Summary Grid (Section 13.2) -->
-<section class="kpi-grid mb-4" aria-label="Key Performance Indicators">
-    <article class="nexus-card kpi-card">
-        <div class="kpi-label">Total Tasks</div>
-        <div class="kpi-value" id="metric-total-tasks">{{ stats.total_tasks }}</div>
-        <div class="kpi-meta">Persisted in SQLite <code>tasks</code></div>
-    </article>
-
-    <article class="nexus-card kpi-card">
-        <div class="kpi-label">Completed Tasks</div>
-        <div class="kpi-value text-accent-blue" id="metric-completed-tasks">{{ stats.completed_tasks }}</div>
-        <div class="kpi-meta">Scheduled &amp; finished</div>
-    </article>
-
-    <article class="nexus-card kpi-card">
-        <div class="kpi-label">Pending Tasks</div>
-        <div class="kpi-value text-accent-indigo" id="metric-pending-tasks">{{ stats.pending_tasks }}</div>
-        <div class="kpi-meta">Awaiting allocation</div>
-    </article>
-
-    <article class="nexus-card kpi-card">
-        <div class="kpi-label">Available VMs</div>
-        <div class="kpi-value" id="metric-available-vms">{{ stats.available_vms }} <span class="kpi-unit">/ {{ stats.total_vms }}</span></div>
-        <div class="kpi-meta">Active simulated nodes</div>
-    </article>
-
-    <article class="nexus-card kpi-card">
-        <div class="kpi-label">CPU Utilization</div>
-        <div class="kpi-value" id="metric-cpu-utilization">{{ "%.1f"|format(stats.cpu_utilization) }}%</div>
-        <div class="kpi-meta" id="metric-cpu-capacity">{{ stats.total_cpu_capacity }} total cores</div>
-    </article>
-
-    <article class="nexus-card kpi-card">
-        <div class="kpi-label">RAM Utilization</div>
-        <div class="kpi-value" id="metric-ram-utilization">{{ "%.1f"|format(stats.ram_utilization) }}%</div>
-        <div class="kpi-meta" id="metric-ram-capacity">{{ stats.total_ram_capacity }} GB total RAM</div>
-    </article>
-
-    <article class="nexus-card kpi-card">
-        <div class="kpi-label">Deadline Violations</div>
-        <div class="kpi-value" id="metric-deadline-violations">{{ stats.deadline_violations }}</div>
-        <div class="kpi-meta">Latest run / recorded misses</div>
-    </article>
-
-    <article class="nexus-card kpi-card">
-        <div class="kpi-label">Total Simulated Cost</div>
-        <div class="kpi-value" id="metric-total-cost">${{ "%.2f"|format(stats.total_simulated_cost) }}</div>
-        <div class="kpi-meta">Cumulative run cost units</div>
-    </article>
-</section>
-
-<!-- Charts Section (Section 13.2) -->
-<section class="row g-3 mb-4" aria-label="Analytics Charts">
-    <div class="col-12 col-lg-4">
-        <div class="nexus-card chart-card h-100">
-            <div class="card-header-row">
-                <h3 class="card-title">CPU Utilization (%)</h3>
-                <span class="card-tag">Per Run / Overall</span>
-            </div>
-            <div class="chart-canvas-wrap">
-                <canvas id="cpuUtilizationChart" aria-label="CPU Utilization Chart"></canvas>
-                <div class="chart-empty-overlay d-none" id="cpuChartEmpty">Run a simulation or benchmark to view CPU utilization.</div>
-            </div>
-        </div>
+<section class="dashboard-intro mb-3" aria-label="Dashboard introduction">
+    <div>
+        <div class="eyebrow">NEXUS CLOUD / RESOURCE ALLOCATION</div>
+        <h2 class="dashboard-heading">The bigger picture.</h2>
+        <p class="dashboard-description mb-0">
+            {{ stats.simulation_disclaimer }} Metrics below are calculated from recorded simulation runs and SQLite data.
+        </p>
     </div>
-
-    <div class="col-12 col-lg-4">
-        <div class="nexus-card chart-card h-100">
-            <div class="card-header-row">
-                <h3 class="card-title">RAM Utilization (%)</h3>
-                <span class="card-tag">Per Run / Overall</span>
-            </div>
-            <div class="chart-canvas-wrap">
-                <canvas id="ramUtilizationChart" aria-label="RAM Utilization Chart"></canvas>
-                <div class="chart-empty-overlay d-none" id="ramChartEmpty">Run a simulation or benchmark to view RAM utilization.</div>
-            </div>
-        </div>
-    </div>
-
-    <div class="col-12 col-lg-4">
-        <div class="nexus-card chart-card h-100">
-            <div class="card-header-row">
-                <h3 class="card-title">Task Status Distribution</h3>
-                <span class="card-tag">Workload</span>
-            </div>
-            <div class="chart-canvas-wrap">
-                <canvas id="taskStatusChart" aria-label="Task Status Distribution Chart"></canvas>
-                <div class="chart-empty-overlay d-none" id="taskStatusEmpty">Add or generate tasks to inspect status distribution.</div>
-            </div>
-        </div>
-    </div>
-
-    <div class="col-12 col-lg-6">
-        <div class="nexus-card chart-card h-100">
-            <div class="card-header-row">
-                <h3 class="card-title">Algorithm Performance Comparison</h3>
-                <span class="card-tag">CPU &amp; RAM Utilization</span>
-            </div>
-            <div class="chart-canvas-wrap">
-                <canvas id="algoPerfChart" aria-label="Algorithm Performance Comparison Chart"></canvas>
-                <div class="chart-empty-overlay d-none" id="algoPerfEmpty">Execute scheduling runs or benchmarks to compare algorithms.</div>
-            </div>
-        </div>
-    </div>
-
-    <div class="col-12 col-lg-6">
-        <div class="nexus-card chart-card h-100">
-            <div class="card-header-row">
-                <h3 class="card-title">Execution Time Comparison (ms)</h3>
-                <span class="card-tag">Runtime Analysis</span>
-            </div>
-            <div class="chart-canvas-wrap">
-                <canvas id="execTimeChart" aria-label="Execution Time Comparison Chart"></canvas>
-                <div class="chart-empty-overlay d-none" id="execTimeEmpty">Execute scheduling runs or benchmarks to inspect runtime measurements.</div>
-            </div>
-        </div>
+    <div class="dashboard-context">
+        <span class="context-indicator" aria-hidden="true"></span>
+        <span>Simulation environment active</span>
     </div>
 </section>
 
-<!-- Recent Scheduling Runs -->
-<section class="nexus-card" aria-label="Recent Scheduling Runs">
+<!-- Primary analytics: radar + time series, styled to match the supplied reference -->
+<section class="primary-analytics-grid mb-4" aria-label="Primary analytics">
+    <article class="nexus-card feature-chart-card" aria-label="Algorithm performance comparison">
+        <div class="feature-card-heading">
+            <div>
+                <div class="eyebrow">THE BIGGER PICTURE</div>
+                <h3 class="feature-card-title">Algorithm performance</h3>
+                <p class="feature-card-subtitle">Different approaches. One common ground.</p>
+            </div>
+            <span class="chart-info" title="Relative scores compare recorded algorithms. A higher score indicates a stronger result for that measure." aria-label="Chart information">i</span>
+        </div>
+        <div class="chart-canvas-wrap radar-chart-wrap">
+            <canvas id="algoPerfChart" aria-label="Radar chart comparing algorithm performance across CPU, RAM, speed, cost and deadline measures"></canvas>
+            <div class="chart-empty-overlay d-none" id="algoPerfEmpty">Execute scheduling runs or benchmarks to compare algorithms.</div>
+        </div>
+        <p class="chart-footnote"><span class="footnote-spark" aria-hidden="true">✧</span> Higher scores indicate stronger relative performance among recorded algorithms.</p>
+    </article>
+
+    <article class="nexus-card feature-chart-card resource-chart-card" aria-label="Resource utilization trend">
+        <div class="feature-card-heading">
+            <div>
+                <div class="eyebrow">RESOURCE PULSE</div>
+                <h3 class="feature-card-title">Resource utilization</h3>
+                <p class="feature-card-subtitle">A balanced cloud is a better cloud.</p>
+            </div>
+            <span class="chart-period">Recent runs</span>
+        </div>
+        <div class="resource-totals" aria-label="Current resource utilization">
+            <div class="resource-total">
+                <span class="resource-key"><span class="legend-dot legend-vermilion"></span>CPU</span>
+                <strong><span id="metric-cpu-utilization">{{ "%.1f"|format(stats.cpu_utilization) }}</span><small>%</small></strong>
+            </div>
+            <div class="resource-total">
+                <span class="resource-key"><span class="legend-dot legend-ultramarine"></span>RAM</span>
+                <strong><span id="metric-ram-current">{{ "%.1f"|format(stats.ram_utilization) }}</span><small>%</small></strong>
+            </div>
+        </div>
+        <div class="chart-canvas-wrap resource-chart-wrap">
+            <canvas id="resourceUtilizationChart" aria-label="Line chart showing CPU and RAM utilization over recent recorded runs"></canvas>
+            <div class="chart-empty-overlay d-none" id="resourceChartEmpty">Run a simulation or benchmark to view the resource utilization trend.</div>
+        </div>
+        <div class="chart-legend-note"><span class="legend-dot legend-green"></span> Example time-weighted utilization from recorded simulation runs</div>
+    </article>
+</section>
+
+<!-- Supporting analytics -->
+<section class="secondary-analytics-grid mb-4" aria-label="Supporting analytics">
+    <article class="nexus-card chart-card" aria-label="Task status distribution">
+        <div class="card-header-row">
+            <div>
+                <div class="eyebrow">WORKLOAD</div>
+                <h3 class="card-title">Task status distribution</h3>
+            </div>
+            <span class="card-tag">Live totals</span>
+        </div>
+        <div class="chart-canvas-wrap secondary-chart-wrap">
+            <canvas id="taskStatusChart" aria-label="Task status distribution chart"></canvas>
+            <div class="chart-empty-overlay d-none" id="taskStatusEmpty">Add or generate tasks to inspect status distribution.</div>
+        </div>
+    </article>
+
+    <article class="nexus-card chart-card" aria-label="Execution time comparison">
+        <div class="card-header-row">
+            <div>
+                <div class="eyebrow">RUNTIME ANALYSIS</div>
+                <h3 class="card-title">Execution time comparison</h3>
+            </div>
+            <span class="card-tag">Milliseconds</span>
+        </div>
+        <div class="chart-canvas-wrap secondary-chart-wrap">
+            <canvas id="execTimeChart" aria-label="Execution time comparison chart"></canvas>
+            <div class="chart-empty-overlay d-none" id="execTimeEmpty">Execute scheduling runs or benchmarks to inspect runtime measurements.</div>
+        </div>
+    </article>
+</section>
+
+<!-- Recent scheduling runs -->
+<section class="nexus-card recent-runs-card" aria-label="Recent Scheduling Runs">
     <div class="card-header-row mb-3">
-        <h3 class="card-title">Recent Simulation &amp; Benchmark Runs</h3>
-        <span class="card-tag">SQLite Persisted</span>
+        <div>
+            <div class="eyebrow">ACTIVITY LOG</div>
+            <h3 class="card-title">Recent simulation &amp; benchmark runs</h3>
+        </div>
+        <span class="card-tag">SQLite persisted</span>
     </div>
     <div class="table-responsive">
         <table class="table nexus-table mb-0">
@@ -165,9 +155,7 @@
                 </tr>
             </thead>
             <tbody id="recentRunsBody">
-                <tr>
-                    <td colspan="11" class="text-center text-muted py-4">Loading recent simulation runs...</td>
-                </tr>
+                <tr><td colspan="11" class="text-center text-muted py-4">Loading recent simulation runs...</td></tr>
             </tbody>
         </table>
     </div>
