@@ -1,0 +1,32 @@
+[
+  {
+    "name": "VM-01",
+    "total_cpu": 4,
+    "available_cpu": 4,
+    "total_ram": 8,
+    "available_ram": 8,
+    "processing_speed": 1.0,
+    "cost_per_unit": 2.0,
+    "status": "available"
+  },
+  {
+    "name": "VM-02",
+    "total_cpu": 8,
+    "available_cpu": 8,
+    "total_ram": 16,
+    "available_ram": 16,
+    "processing_speed": 1.5,
+    "cost_per_unit": 3.5,
+    "status": "available"
+  },
+  {
+    "name": "VM-03",
+    "total_cpu": 2,
+    "available_cpu": 2,
+    "total_ram": 4,
+    "available_ram": 4,
+    "processing_speed": 0.8,
+    "cost_per_unit": 1.0,
+    "status": "available"
+  }
+]

@@ -1,0 +1,102 @@
+[
+  {
+    "name": "Auth-Token-Verification",
+    "cpu_required": 1,
+    "ram_required": 2,
+    "execution_time": 4,
+    "deadline": 10,
+    "priority": 5,
+    "profit": 45,
+    "arrival_time": 0
+  },
+  {
+    "name": "Log-Stream-Aggregation",
+    "cpu_required": 2,
+    "ram_required": 4,
+    "execution_time": 6,
+    "deadline": 16,
+    "priority": 3,
+    "profit": 60,
+    "arrival_time": 0
+  },
+  {
+    "name": "Feature-Matrix-Build",
+    "cpu_required": 4,
+    "ram_required": 8,
+    "execution_time": 8,
+    "deadline": 18,
+    "priority": 4,
+    "profit": 95,
+    "arrival_time": 1
+  },
+  {
+    "name": "Telemetry-Compression",
+    "cpu_required": 1,
+    "ram_required": 2,
+    "execution_time": 3,
+    "deadline": 8,
+    "priority": 4,
+    "profit": 35,
+    "arrival_time": 0
+  },
+  {
+    "name": "Billing-Invoice-Batch",
+    "cpu_required": 2,
+    "ram_required": 4,
+    "execution_time": 5,
+    "deadline": 14,
+    "priority": 5,
+    "profit": 80,
+    "arrival_time": 2
+  },
+  {
+    "name": "Graph-Index-Refresh",
+    "cpu_required": 4,
+    "ram_required": 6,
+    "execution_time": 7,
+    "deadline": 22,
+    "priority": 2,
+    "profit": 70,
+    "arrival_time": 1
+  },
+  {
+    "name": "Cache-Warmup-Job",
+    "cpu_required": 2,
+    "ram_required": 2,
+    "execution_time": 2,
+    "deadline": 6,
+    "priority": 3,
+    "profit": 30,
+    "arrival_time": 0
+  },
+  {
+    "name": "ML-Inference-Worker",
+    "cpu_required": 6,
+    "ram_required": 12,
+    "execution_time": 9,
+    "deadline": 25,
+    "priority": 5,
+    "profit": 130,
+    "arrival_time": 2
+  },
+  {
+    "name": "Audit-Snapshot-Sync",
+    "cpu_required": 2,
+    "ram_required": 4,
+    "execution_time": 5,
+    "deadline": 20,
+    "priority": 1,
+    "profit": 25,
+    "arrival_time": 3
+  },
+  {
+    "name": "Report-Render-Worker",
+    "cpu_required": 3,
+    "ram_required": 6,
+    "execution_time": 6,
+    "deadline": 15,
+    "priority": 3,
+    "profit": 65,
+    "arrival_time": 1
+  }
+]
