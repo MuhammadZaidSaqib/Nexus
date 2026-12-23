@@ -1,10 +1,16 @@
-/* NEXUS Cloud — Dashboard Live Metrics & Chart.js Controller */
+/* NEXUS Cloud — Dashboard metrics and animated Chart.js visualizations. */
 
 (function () {
     "use strict";
 
     const refreshBtn = document.getElementById("refreshStatsBtn");
     const chartInstances = {};
+    const COLORS = {
+        vermilion: "#E63922",
+        ultramarine: "#1B49C8",
+        ochre: "#C88A04",
+        green: "#3B725B",
+    };
 
     function setText(id, value) {
         const el = document.getElementById(id);
@@ -14,11 +20,7 @@
     function toggleEmpty(emptyId, isEmpty) {
         const el = document.getElementById(emptyId);
         if (!el) return;
-        if (isEmpty) {
-            el.classList.remove("d-none");
-        } else {
-            el.classList.add("d-none");
-        }
+        el.classList.toggle("d-none", !isEmpty);
     }
 
     function destroyChart(key) {
@@ -28,73 +30,144 @@
         }
     }
 
+    function average(rows, key) {
+        if (!rows.length) return 0;
+        return rows.reduce((sum, row) => sum + Number(row[key] || 0), 0) / rows.length;
+    }
+
+    function familyForAlgorithm(name) {
+        const normalized = String(name || "").toLowerCase();
+        if (/edf|sjf|priority|greedy/.test(normalized)) return "Greedy";
+        if (/dynamic|\bdp\b|knapsack/.test(normalized)) return "Dynamic Programming";
+        if (/graph|dag|critical/.test(normalized)) return "Graph-based";
+        return String(name || "Other").replace(/[_-]+/g, " ");
+    }
+
+    function aggregateAlgorithmFamilies(comparisons) {
+        const grouped = new Map();
+        comparisons.forEach((item) => {
+            const family = familyForAlgorithm(item.algorithm_name);
+            if (!grouped.has(family)) grouped.set(family, []);
+            grouped.get(family).push(item);
+        });
+
+        const orderedFamilies = ["Greedy", "Dynamic Programming", "Graph-based"];
+        return Array.from(grouped.entries())
+            .map(([family, rows]) => ({
+                family,
+                avg_cpu_utilization: average(rows, "avg_cpu_utilization"),
+                avg_ram_utilization: average(rows, "avg_ram_utilization"),
+                avg_runtime_ms: average(rows, "avg_runtime_ms"),
+                avg_cost: average(rows, "avg_cost"),
+                avg_violations: average(rows, "avg_violations"),
+            }))
+            .sort((a, b) => {
+                const aIndex = orderedFamilies.indexOf(a.family);
+                const bIndex = orderedFamilies.indexOf(b.family);
+                if (aIndex === -1 && bIndex === -1) return a.family.localeCompare(b.family);
+                if (aIndex === -1) return 1;
+                if (bIndex === -1) return -1;
+                return aIndex - bIndex;
+            });
+    }
+
+    function higherIsBetter(values) {
+        const max = Math.max(...values.map(value => Number(value) || 0), 0);
+        if (max === 0) return values.map(() => 0);
+        return values.map(value => Math.max(0, Math.min(100, (Number(value || 0) / max) * 100)));
+    }
+
+    function lowerIsBetter(values) {
+        const safeValues = values.map(value => Math.max(0, Number(value) || 0));
+        const best = Math.min(...safeValues);
+        const worst = Math.max(...safeValues);
+        if (worst === best) return safeValues.map(() => 100);
+        if (best === 0) return safeValues.map(value => ((worst - value) / worst) * 100);
+        return safeValues.map(value => Math.max(0, Math.min(100, (best / value) * 100)));
+    }
+
+    function buildRadarDatasets(comparisons) {
+        const families = aggregateAlgorithmFamilies(comparisons);
+        if (!families.length) return [];
+
+        const cpuScores = higherIsBetter(families.map(item => item.avg_cpu_utilization));
+        const ramScores = higherIsBetter(families.map(item => item.avg_ram_utilization));
+        const speedScores = lowerIsBetter(families.map(item => item.avg_runtime_ms));
+        const costScores = lowerIsBetter(families.map(item => item.avg_cost));
+        const deadlineScores = lowerIsBetter(families.map(item => item.avg_violations));
+        const familyColors = {
+            "Greedy": COLORS.vermilion,
+            "Dynamic Programming": COLORS.ultramarine,
+            "Graph-based": COLORS.ochre,
+        };
+
+        return families.map((family, index) => ({
+            label: family.family,
+            data: [cpuScores[index], ramScores[index], speedScores[index], costScores[index], deadlineScores[index]],
+            borderColor: familyColors[family.family] || [COLORS.vermilion, COLORS.ultramarine, COLORS.ochre][index % 3],
+        }));
+    }
+
+    function formatRunLabel(run, index) {
+        if (!run.created_at) return `Run ${run.run_id || index + 1}`;
+        const date = new Date(run.created_at);
+        if (Number.isNaN(date.getTime())) return `Run ${run.run_id || index + 1}`;
+        return new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" }).format(date);
+    }
+
     function renderDashboardCharts(stats) {
         const runs = (stats.recent_runs || []).slice().reverse();
         const hasRuns = runs.length > 0;
 
-        toggleEmpty("cpuChartEmpty", !hasRuns);
-        toggleEmpty("ramChartEmpty", !hasRuns);
-        destroyChart("cpu");
-        destroyChart("ram");
-
+        toggleEmpty("resourceChartEmpty", !hasRuns);
+        destroyChart("resource");
         if (hasRuns) {
-            const runLabels = runs.map(r => `#${r.run_id} ${r.algorithm_name}`);
-            chartInstances.cpu = window.NexusCharts.renderBarChart(
-                "cpuUtilizationChart",
+            const runLabels = runs.map(formatRunLabel);
+            chartInstances.resource = window.NexusCharts.renderResourceLineChart(
+                "resourceUtilizationChart",
                 runLabels,
-                [{ label: "CPU %", data: runs.map(r => r.cpu_utilization), backgroundColor: "#2563eb" }],
-                100
-            );
-            chartInstances.ram = window.NexusCharts.renderBarChart(
-                "ramUtilizationChart",
-                runLabels,
-                [{ label: "RAM %", data: runs.map(r => r.ram_utilization), backgroundColor: "#4f46e5" }],
-                100
+                runs.map(run => Number(run.cpu_utilization || 0)),
+                runs.map(run => Number(run.ram_utilization || 0))
             );
         }
 
-        const hasTasks = stats.total_tasks > 0;
+        const comparisons = stats.algorithm_comparison || [];
+        const radarDatasets = buildRadarDatasets(comparisons);
+        toggleEmpty("algoPerfEmpty", radarDatasets.length === 0);
+        destroyChart("algoPerf");
+        if (radarDatasets.length) {
+            chartInstances.algoPerf = window.NexusCharts.renderRadarChart(
+                "algoPerfChart",
+                ["CPU efficiency", "RAM efficiency", "Execution speed", "Cost efficiency", "Deadline success"],
+                radarDatasets
+            );
+        }
+
+        const hasTasks = Number(stats.total_tasks || 0) > 0;
         toggleEmpty("taskStatusEmpty", !hasTasks);
         destroyChart("status");
         if (hasTasks) {
             chartInstances.status = window.NexusCharts.renderDoughnutChart(
                 "taskStatusChart",
                 ["Pending", "Scheduled", "Running", "Completed", "Rejected"],
-                [
-                    stats.pending_tasks,
-                    stats.scheduled_tasks,
-                    stats.running_tasks,
-                    stats.completed_tasks,
-                    stats.rejected_tasks,
-                ],
-                ["#f59e0b", "#3b82f6", "#6366f1", "#10b981", "#ef4444"]
+                [stats.pending_tasks, stats.scheduled_tasks, stats.running_tasks, stats.completed_tasks, stats.rejected_tasks],
+                [COLORS.ochre, COLORS.ultramarine, "#7770A8", COLORS.green, COLORS.vermilion]
             );
         }
 
-        const cmp = stats.algorithm_comparison || [];
-        const hasCmp = cmp.length > 0;
-        toggleEmpty("algoPerfEmpty", !hasCmp);
-        toggleEmpty("execTimeEmpty", !hasCmp);
-        destroyChart("algoPerf");
+        const hasComparison = comparisons.length > 0;
+        toggleEmpty("execTimeEmpty", !hasComparison);
         destroyChart("execTime");
-
-        if (hasCmp) {
-            const algoLabels = cmp.map(a => a.algorithm_name);
-            chartInstances.algoPerf = window.NexusCharts.renderBarChart(
-                "algoPerfChart",
-                algoLabels,
-                [
-                    { label: "Avg CPU %", data: cmp.map(a => a.avg_cpu_utilization), backgroundColor: "#2563eb" },
-                    { label: "Avg RAM %", data: cmp.map(a => a.avg_ram_utilization), backgroundColor: "#4f46e5" },
-                ],
-                100
-            );
+        if (hasComparison) {
+            const families = aggregateAlgorithmFamilies(comparisons);
             chartInstances.execTime = window.NexusCharts.renderBarChart(
                 "execTimeChart",
-                algoLabels,
-                [
-                    { label: "Avg Runtime (ms)", data: cmp.map(a => a.avg_runtime_ms), backgroundColor: "#0ea5e9" },
-                ]
+                families.map(item => item.family),
+                [{
+                    label: "Average runtime (ms)",
+                    data: families.map(item => item.avg_runtime_ms),
+                    backgroundColor: COLORS.ochre,
+                }]
             );
         }
     }
@@ -103,22 +176,22 @@
         const tbody = document.getElementById("recentRunsBody");
         if (!tbody) return;
         if (!runs || !runs.length) {
-            tbody.innerHTML = `<tr><td colspan="11" class="text-center text-muted py-4">No simulation runs recorded yet. Visit the Scheduler or Benchmarks page to execute a run.</td></tr>`;
+            tbody.innerHTML = '<tr><td colspan="11" class="text-center text-muted py-4">No simulation runs recorded yet. Visit the Scheduler or Benchmarks page to execute a run.</td></tr>';
             return;
         }
-        tbody.innerHTML = runs.map(r => `
+        tbody.innerHTML = runs.map(run => `
             <tr>
-                <td>#${r.run_id}</td>
-                <td class="fw-semibold text-dark">${r.algorithm_name}</td>
-                <td><code>${r.execution_model}</code></td>
-                <td>${r.scheduled_tasks} / ${r.total_tasks}</td>
-                <td>${r.rejected_tasks}</td>
-                <td>${r.deadline_violations}</td>
-                <td>${Number(r.cpu_utilization).toFixed(1)}%</td>
-                <td>${Number(r.ram_utilization).toFixed(1)}%</td>
-                <td>${Number(r.makespan).toFixed(2)}</td>
-                <td>$${Number(r.total_cost).toFixed(2)}</td>
-                <td>${r.algorithm_runtime_ms}</td>
+                <td>#${run.run_id}</td>
+                <td class="fw-semibold text-dark">${run.algorithm_name}</td>
+                <td><code>${run.execution_model}</code></td>
+                <td>${run.scheduled_tasks} / ${run.total_tasks}</td>
+                <td>${run.rejected_tasks}</td>
+                <td>${run.deadline_violations}</td>
+                <td>${Number(run.cpu_utilization).toFixed(1)}%</td>
+                <td>${Number(run.ram_utilization).toFixed(1)}%</td>
+                <td>${Number(run.makespan).toFixed(2)}</td>
+                <td>$${Number(run.total_cost).toFixed(2)}</td>
+                <td>${run.algorithm_runtime_ms}</td>
             </tr>
         `).join("");
     }
@@ -132,36 +205,28 @@
             const response = await fetch("/api/dashboard/stats");
             if (!response.ok) return;
             const payload = await response.json();
-            const stats = payload.data;
+            const stats = payload.data || {};
 
-            setText("metric-total-tasks", String(stats.total_tasks));
-            setText("metric-completed-tasks", String(stats.completed_tasks));
-            setText("metric-pending-tasks", String(stats.pending_tasks));
-
-            const vmEl = document.getElementById("metric-available-vms");
-            if (vmEl) {
-                vmEl.innerHTML = `${stats.available_vms} <span class="kpi-unit">/ ${stats.total_vms}</span>`;
-            }
-
-            setText("metric-cpu-utilization", `${Number(stats.cpu_utilization).toFixed(1)}%`);
-            setText("metric-cpu-capacity", `${stats.total_cpu_capacity} total cores`);
-            setText("metric-ram-utilization", `${Number(stats.ram_utilization).toFixed(1)}%`);
-            setText("metric-ram-capacity", `${stats.total_ram_capacity} GB total RAM`);
-            setText("metric-deadline-violations", String(stats.deadline_violations));
-            setText("metric-total-cost", `$${Number(stats.total_simulated_cost).toFixed(2)}`);
+            setText("metric-completed-tasks", String(stats.completed_tasks ?? 0));
+            setText("metric-pending-tasks", String(stats.pending_tasks ?? 0));
+            setText("metric-ram-utilization", `${Number(stats.ram_utilization || 0).toFixed(1)}%`);
+            setText("metric-cpu-utilization", Number(stats.cpu_utilization || 0).toFixed(1));
+            setText("metric-ram-current", Number(stats.ram_utilization || 0).toFixed(1));
+            setText("metric-deadline-violations", String(stats.deadline_violations ?? 0));
+            setText("metric-total-runs", String(stats.total_runs ?? 0));
 
             renderDashboardCharts(stats);
-            renderRecentRunsTable(stats.recent_runs);
+            renderRecentRunsTable(stats.recent_runs || []);
+        } catch (error) {
+            console.error("Unable to refresh dashboard metrics:", error);
         } finally {
             if (refreshBtn) {
                 refreshBtn.disabled = false;
-                refreshBtn.textContent = "Refresh Metrics";
+                refreshBtn.textContent = "Refresh";
             }
         }
     }
 
-    if (refreshBtn) {
-        refreshBtn.addEventListener("click", refreshStats);
-    }
+    if (refreshBtn) refreshBtn.addEventListener("click", refreshStats);
     document.addEventListener("DOMContentLoaded", refreshStats);
 })();
