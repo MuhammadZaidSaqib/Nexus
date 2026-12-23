@@ -1,0 +1,229 @@
+{% extends "base.html" %}
+
+{% block title %}Benchmarks &amp; Comparison — NEXUS Cloud{% endblock %}
+{% block page_title %}Benchmarks &amp; Algorithm Comparison{% endblock %}
+{% block page_subtitle %}Evaluate Best-Case, Expected-Case, and Worst-Case scenarios on identical datasets{% endblock %}
+
+{% block content %}
+<section class="nexus-card mb-4">
+    <div class="card-header-row mb-3">
+        <h2 class="card-title">Experiment Configuration</h2>
+        <span class="card-tag">Reproducible</span>
+    </div>
+    <form id="benchmarkForm" class="row g-3 align-items-end">
+        <div class="col-6 col-md-3">
+            <label class="form-label form-label-sm" for="benchScenario">Scenario / Case</label>
+            <select class="form-select form-select-sm" id="benchScenario">
+                <option value="best_case">Best Case (Uniform, Low Contention)</option>
+                <option value="expected_case" selected>Expected Case (Heterogeneous Mixed)</option>
+                <option value="worst_case">Worst Case (High Contention, Tight)</option>
+                <option value="cpu_intensive">CPU Intensive</option>
+                <option value="ram_intensive">RAM Intensive</option>
+                <option value="clustered_deadlines">Clustered Deadlines</option>
+            </select>
+        </div>
+        <div class="col-6 col-md-2">
+            <label class="form-label form-label-sm" for="benchSize">Workload Size</label>
+            <select class="form-select form-select-sm" id="benchSize">
+                {% for sz in preset_sizes %}
+                <option value="{{ sz }}" {% if sz == 50 %}selected{% endif %}>{{ sz }} tasks</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="col-6 col-md-2">
+            <label class="form-label form-label-sm" for="benchSeed">Seed</label>
+            <input type="number" class="form-control form-control-sm" id="benchSeed" value="42">
+        </div>
+        <div class="col-6 col-md-2">
+            <label class="form-label form-label-sm" for="benchExecModel">Exec Model</label>
+            <select class="form-select form-select-sm" id="benchExecModel">
+                <option value="concurrent" selected>concurrent</option>
+                <option value="sequential">sequential</option>
+            </select>
+        </div>
+        <div class="col-12 col-md-3">
+            <label class="form-label form-label-sm d-block">Algorithms</label>
+            <div class="d-flex gap-2 flex-wrap small">
+                <label><input type="checkbox" name="benchAlgo" value="edf" checked> EDF</label>
+                <label><input type="checkbox" name="benchAlgo" value="sjf" checked> SJF</label>
+                <label><input type="checkbox" name="benchAlgo" value="priority" checked> Priority</label>
+                <label><input type="checkbox" name="benchAlgo" value="dp" checked> DP</label>
+            </div>
+        </div>
+        <div class="col-12 d-flex gap-2 flex-wrap">
+            <button type="submit" class="btn btn-primary btn-sm nexus-btn-primary" id="runBenchBtn">Run Experiment</button>
+            <a href="/api/benchmarks/export" class="btn btn-outline-secondary btn-sm">Export Results CSV</a>
+        </div>
+    </form>
+</section>
+
+<!-- Scenario Theoretical Analysis -->
+<section class="nexus-card mb-4 d-none" id="scenarioMetaCard">
+    <div class="card-header-row mb-2">
+        <h3 class="card-title" id="scenarioTitle">Scenario Analysis</h3>
+        <span class="card-tag">CLO 1–2</span>
+    </div>
+    <p class="small mb-1"><strong>Dataset Characteristics:</strong> <span id="scenarioChars"></span></p>
+    <p class="small mb-0 text-secondary"><strong>Theoretical Prediction:</strong> <span id="scenarioPred"></span></p>
+</section>
+
+<!-- Comparison Charts -->
+<section class="row g-3 mb-4">
+    <div class="col-12 col-lg-6">
+        <div class="nexus-card chart-card h-100">
+            <div class="card-header-row">
+                <h3 class="card-title">CPU vs RAM Utilization (%)</h3>
+                <span class="card-tag">Chart.js</span>
+            </div>
+            <div class="chart-canvas-wrap">
+                <canvas id="benchUtilChart"></canvas>
+            </div>
+        </div>
+    </div>
+    <div class="col-12 col-lg-6">
+        <div class="nexus-card chart-card h-100">
+            <div class="card-header-row">
+                <h3 class="card-title">Runtime (ms) &amp; Violations</h3>
+                <span class="card-tag">Empirical Timing</span>
+            </div>
+            <div class="chart-canvas-wrap">
+                <canvas id="benchRuntimeChart"></canvas>
+            </div>
+        </div>
+    </div>
+</section>
+
+<!-- Results Table -->
+<section class="nexus-card">
+    <div class="card-header-row mb-3">
+        <h2 class="card-title">Experimental Measurements</h2>
+        <span class="card-tag">Persisted</span>
+    </div>
+    <div class="table-responsive">
+        <table class="table nexus-table mb-0">
+            <thead>
+                <tr>
+                    <th>Algorithm</th>
+                    <th>Complexity</th>
+                    <th>Completion %</th>
+                    <th>Violations</th>
+                    <th>CPU %</th>
+                    <th>RAM %</th>
+                    <th>Makespan</th>
+                    <th>Cost</th>
+                    <th>Runtime (ms)</th>
+                    <th>Note</th>
+                </tr>
+            </thead>
+            <tbody id="benchmarkTableBody">
+                <tr><td colspan="10" class="text-center text-muted py-4">Run an experiment above to view comparative measurements.</td></tr>
+            </tbody>
+        </table>
+    </div>
+</section>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+(function () {
+    "use strict";
+    const alertHost = document.getElementById("globalAlertHost");
+    let utilChart = null;
+    let runtimeChart = null;
+
+    function showAlert(msg, kind = "success") {
+        alertHost.innerHTML = `<div class="alert alert-${kind} alert-dismissible fade show py-2 small" role="alert">${msg}<button type="button" class="btn-close btn-sm" data-bs-dismiss="alert"></button></div>`;
+    }
+
+    function renderCharts(completedResults) {
+        const labels = completedResults.map(r => r.algorithm_name);
+        const cpuData = completedResults.map(r => r.metrics.cpu_utilization);
+        const ramData = completedResults.map(r => r.metrics.ram_utilization);
+        const rtData = completedResults.map(r => r.metrics.algorithm_runtime_ms);
+
+        if (utilChart) utilChart.destroy();
+        if (runtimeChart) runtimeChart.destroy();
+
+        utilChart = window.NexusCharts.renderBarChart(
+            "benchUtilChart",
+            labels,
+            [
+                { label: "CPU %", data: cpuData, backgroundColor: "#2563eb" },
+                { label: "RAM %", data: ramData, backgroundColor: "#4f46e5" },
+            ]
+        );
+        runtimeChart = window.NexusCharts.renderBarChart(
+            "benchRuntimeChart",
+            labels,
+            [
+                { label: "Runtime (ms)", data: rtData, backgroundColor: "#0ea5e9" },
+            ]
+        );
+    }
+
+    function renderComparison(data) {
+        const metaCard = document.getElementById("scenarioMetaCard");
+        metaCard.classList.remove("d-none");
+        document.getElementById("scenarioTitle").textContent = data.scenario_meta.title || data.scenario;
+        document.getElementById("scenarioChars").textContent = data.scenario_meta.characteristics || "";
+        document.getElementById("scenarioPred").textContent = data.scenario_meta.prediction || "";
+
+        const tbody = document.getElementById("benchmarkTableBody");
+        const rows = data.results || [];
+        tbody.innerHTML = rows.map(r => {
+            if (r.status !== "completed" || !r.metrics) {
+                return `<tr><td class="fw-semibold">${r.algorithm_name}</td><td colspan="9" class="text-danger">${r.error || "Skipped"}</td></tr>`;
+            }
+            const m = r.metrics;
+            return `
+                <tr>
+                    <td class="fw-semibold text-dark">${r.algorithm_name}</td>
+                    <td><code>${r.complexity.expected_case_time}</code></td>
+                    <td>${m.completion_rate}%</td>
+                    <td>${m.deadline_violations}</td>
+                    <td>${m.cpu_utilization}%</td>
+                    <td>${m.ram_utilization}%</td>
+                    <td>${m.makespan}</td>
+                    <td>$${Number(m.total_cost).toFixed(2)}</td>
+                    <td>${m.algorithm_runtime_ms}</td>
+                    <td class="small">${r.comparison_note || ""}</td>
+                </tr>
+            `;
+        }).join("");
+
+        renderCharts(rows.filter(r => r.status === "completed" && r.metrics));
+    }
+
+    document.getElementById("benchmarkForm").addEventListener("submit", async function (e) {
+        e.preventDefault();
+        const algos = Array.from(document.querySelectorAll('input[name="benchAlgo"]:checked')).map(el => el.value);
+        const btn = document.getElementById("runBenchBtn");
+        btn.disabled = true;
+        btn.textContent = "Running...";
+        try {
+            const res = await fetch("/api/benchmarks/run", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    scenario: document.getElementById("benchScenario").value,
+                    workload_size: Number(document.getElementById("benchSize").value),
+                    seed: Number(document.getElementById("benchSeed").value),
+                    execution_model: document.getElementById("benchExecModel").value,
+                    algorithms: algos,
+                }),
+            });
+            const payload = await res.json();
+            if (!res.ok) {
+                showAlert(payload.message || "Benchmark failed.", "danger");
+                return;
+            }
+            showAlert("Benchmark experiment completed and saved to SQLite.", "success");
+            renderComparison(payload.data);
+        } finally {
+            btn.disabled = false;
+            btn.textContent = "Run Experiment";
+        }
+    });
+})();
+</script>
+{% endblock %}

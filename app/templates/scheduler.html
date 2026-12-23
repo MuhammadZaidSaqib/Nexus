@@ -1,0 +1,147 @@
+{% extends "base.html" %}
+
+{% block title %}Scheduler — NEXUS Cloud{% endblock %}
+{% block page_title %}Interactive Scheduling Engine{% endblock %}
+{% block page_subtitle %}Execute Greedy (EDF, SJF, Priority) and Dynamic Programming (Multi-Resource Knapsack) simulations{% endblock %}
+
+{% block content %}
+<section class="nexus-card mb-4">
+    <div class="card-header-row">
+        <h2 class="card-title">Simulation Controls</h2>
+        <span class="card-tag">Deterministic Clock</span>
+    </div>
+    <form id="schedulerForm" class="row g-3 align-items-end">
+        <div class="col-12 col-md-3">
+            <label class="form-label form-label-sm" for="schedAlgorithm">Scheduling Algorithm</label>
+            <select class="form-select form-select-sm" id="schedAlgorithm">
+                <option value="edf">Greedy — Earliest Deadline First (EDF)</option>
+                <option value="sjf">Greedy — Shortest Job First (SJF)</option>
+                <option value="priority">Greedy — Highest Priority First</option>
+                <option value="dp">Dynamic Programming — 0/1 Knapsack</option>
+            </select>
+        </div>
+        <div class="col-6 col-md-3">
+            <label class="form-label form-label-sm" for="schedVmStrategy">VM Selection Rule</label>
+            <select class="form-select form-select-sm" id="schedVmStrategy">
+                {% for strat in vm_strategies %}
+                <option value="{{ strat }}" {% if strat == 'min_completion_time' %}selected{% endif %}>{{ strat }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="col-6 col-md-2">
+            <label class="form-label form-label-sm" for="schedExecModel">Execution Model</label>
+            <select class="form-select form-select-sm" id="schedExecModel">
+                <option value="sequential">sequential</option>
+                <option value="concurrent" selected>concurrent</option>
+            </select>
+        </div>
+        <div class="col-6 col-md-2 dp-only d-none">
+            <label class="form-label form-label-sm" for="dpCpuCap">DP CPU Cap (opt)</label>
+            <input type="number" class="form-control form-control-sm" id="dpCpuCap" min="1" placeholder="Cluster sum">
+        </div>
+        <div class="col-6 col-md-2 dp-only d-none">
+            <label class="form-label form-label-sm" for="dpRamCap">DP RAM Cap (opt)</label>
+            <input type="number" class="form-control form-control-sm" id="dpRamCap" min="1" placeholder="Cluster sum">
+        </div>
+        <div class="col-12 col-md-4 d-flex gap-2">
+            <button type="submit" class="btn btn-primary btn-sm nexus-btn-primary" id="runSimulationBtn">Start Simulation</button>
+            <button type="button" class="btn btn-outline-secondary btn-sm" id="seedAndReadyBtn">Seed Sample VMs &amp; Tasks</button>
+        </div>
+    </form>
+</section>
+
+<!-- Simulation Summary Metrics -->
+<section class="kpi-grid mb-4 d-none" id="simSummarySection">
+    <article class="nexus-card kpi-card">
+        <div class="kpi-label">Scheduled / Total</div>
+        <div class="kpi-value" id="simScheduled">0 / 0</div>
+        <div class="kpi-meta" id="simAlgoMeta">—</div>
+    </article>
+    <article class="nexus-card kpi-card">
+        <div class="kpi-label">CPU / RAM Utilization</div>
+        <div class="kpi-value text-accent-blue" id="simUtil">0% / 0%</div>
+        <div class="kpi-meta">Time-weighted cluster usage</div>
+    </article>
+    <article class="nexus-card kpi-card">
+        <div class="kpi-label">Deadline Violations</div>
+        <div class="kpi-value" id="simViolations">0</div>
+        <div class="kpi-meta" id="simMakespan">Makespan: 0</div>
+    </article>
+    <article class="nexus-card kpi-card">
+        <div class="kpi-label">Total Cost &amp; Runtime</div>
+        <div class="kpi-value text-accent-indigo" id="simCost">$0.00</div>
+        <div class="kpi-meta" id="simRuntime">0 ms</div>
+    </article>
+</section>
+
+<!-- Knapsack Summary (only when DP is run) -->
+<section class="nexus-card mb-4 d-none" id="dpKnapsackPanel">
+    <div class="card-header-row mb-2">
+        <h3 class="card-title">Dynamic Programming Subset Selection</h3>
+        <span class="card-tag">O(n × C × R)</span>
+    </div>
+    <p class="small text-secondary mb-2" id="dpSummaryText"></p>
+</section>
+
+<!-- Allocation Decisions Table -->
+<section class="nexus-card mb-4">
+    <div class="card-header-row mb-3">
+        <h2 class="card-title">Task Allocation Decisions</h2>
+        <span class="card-tag">Simulation Output</span>
+    </div>
+    <div class="table-responsive">
+        <table class="table nexus-table mb-0">
+            <thead>
+                <tr>
+                    <th>Task</th>
+                    <th>CPU / RAM</th>
+                    <th>Selected VM</th>
+                    <th>Start</th>
+                    <th>Finish</th>
+                    <th>Deadline</th>
+                    <th>Deadline Status</th>
+                    <th>Status</th>
+                    <th>Cost</th>
+                </tr>
+            </thead>
+            <tbody id="allocationResultsBody">
+                <tr><td colspan="9" class="text-center text-muted py-4">Select an algorithm and click "Start Simulation" to view task allocations.</td></tr>
+            </tbody>
+        </table>
+    </div>
+</section>
+
+<!-- Past Runs History -->
+<section class="nexus-card">
+    <div class="card-header-row mb-3">
+        <h2 class="card-title">Saved Simulation Runs</h2>
+        <span class="card-tag">History</span>
+    </div>
+    <div class="table-responsive">
+        <table class="table nexus-table mb-0">
+            <thead>
+                <tr>
+                    <th>Run ID</th>
+                    <th>Algorithm</th>
+                    <th>Model</th>
+                    <th>Scheduled</th>
+                    <th>Rejected</th>
+                    <th>Violations</th>
+                    <th>CPU %</th>
+                    <th>RAM %</th>
+                    <th>Cost</th>
+                    <th>Runtime (ms)</th>
+                    <th>Inspect</th>
+                </tr>
+            </thead>
+            <tbody id="runHistoryBody">
+                <tr><td colspan="11" class="text-center text-muted py-4">Loading history...</td></tr>
+            </tbody>
+        </table>
+    </div>
+</section>
+{% endblock %}
+
+{% block extra_scripts %}
+<script src="{{ url_for('static', filename='js/scheduler.js') }}"></script>
+{% endblock %}

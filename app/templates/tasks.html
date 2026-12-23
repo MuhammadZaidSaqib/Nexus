@@ -1,0 +1,374 @@
+{% extends "base.html" %}
+
+{% block title %}Tasks Manager — NEXUS Cloud{% endblock %}
+{% block page_title %}Tasks Manager{% endblock %}
+{% block page_subtitle %}Create, edit, filter, import, and reproducibly generate simulated computational tasks{% endblock %}
+
+{% block content %}
+<div class="row g-3 mb-4">
+    <!-- Manual Create / Edit Task -->
+    <div class="col-12 col-lg-5">
+        <section class="nexus-card h-100">
+            <div class="card-header-row">
+                <h2 class="card-title" id="taskFormTitle">Create New Task</h2>
+                <span class="card-tag">Validated</span>
+            </div>
+            <form id="taskForm" class="row g-2">
+                <input type="hidden" id="editTaskId" value="">
+                <div class="col-12">
+                    <label class="form-label form-label-sm" for="taskName">Task Name</label>
+                    <input type="text" class="form-control form-control-sm" id="taskName" required placeholder="e.g. ML-Batch-01">
+                </div>
+                <div class="col-6 col-md-4">
+                    <label class="form-label form-label-sm" for="taskCpu">CPU Cores</label>
+                    <input type="number" class="form-control form-control-sm" id="taskCpu" min="1" value="2" required>
+                </div>
+                <div class="col-6 col-md-4">
+                    <label class="form-label form-label-sm" for="taskRam">RAM (GB)</label>
+                    <input type="number" class="form-control form-control-sm" id="taskRam" min="1" value="4" required>
+                </div>
+                <div class="col-6 col-md-4">
+                    <label class="form-label form-label-sm" for="taskExec">Exec Time</label>
+                    <input type="number" class="form-control form-control-sm" id="taskExec" min="1" value="5" required>
+                </div>
+                <div class="col-6 col-md-4">
+                    <label class="form-label form-label-sm" for="taskDeadline">Deadline</label>
+                    <input type="number" class="form-control form-control-sm" id="taskDeadline" min="1" value="15" required>
+                </div>
+                <div class="col-6 col-md-4">
+                    <label class="form-label form-label-sm" for="taskPriority">Priority (1-10)</label>
+                    <input type="number" class="form-control form-control-sm" id="taskPriority" min="1" max="10" value="3" required>
+                </div>
+                <div class="col-6 col-md-4">
+                    <label class="form-label form-label-sm" for="taskProfit">Profit / Value</label>
+                    <input type="number" class="form-control form-control-sm" id="taskProfit" min="0" value="50" required>
+                </div>
+                <div class="col-6">
+                    <label class="form-label form-label-sm" for="taskArrival">Arrival Time</label>
+                    <input type="number" class="form-control form-control-sm" id="taskArrival" min="0" value="0" required>
+                </div>
+                <div class="col-6">
+                    <label class="form-label form-label-sm" for="taskStatus">Status</label>
+                    <select class="form-select form-select-sm" id="taskStatus">
+                        <option value="pending">pending</option>
+                        <option value="scheduled">scheduled</option>
+                        <option value="running">running</option>
+                        <option value="completed">completed</option>
+                        <option value="rejected">rejected</option>
+                    </select>
+                </div>
+                <div class="col-12 d-flex gap-2 mt-3">
+                    <button type="submit" class="btn btn-primary btn-sm nexus-btn-primary" id="saveTaskBtn">Create Task</button>
+                    <button type="button" class="btn btn-outline-secondary btn-sm d-none" id="cancelEditTaskBtn">Cancel Edit</button>
+                </div>
+            </form>
+        </section>
+    </div>
+
+    <!-- Dataset Generator & Import -->
+    <div class="col-12 col-lg-7">
+        <section class="nexus-card h-100">
+            <div class="card-header-row">
+                <h2 class="card-title">Dataset Generator &amp; Import</h2>
+                <span class="card-tag">Reproducible Seeds</span>
+            </div>
+            <form id="generateTasksForm" class="row g-2 mb-3">
+                <div class="col-6 col-md-3">
+                    <label class="form-label form-label-sm" for="genCount">Workload Size</label>
+                    <select class="form-select form-select-sm" id="genCount">
+                        {% for sz in preset_sizes %}
+                        <option value="{{ sz }}">{{ sz }} tasks</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-6 col-md-4">
+                    <label class="form-label form-label-sm" for="genPattern">Workload Pattern</label>
+                    <select class="form-select form-select-sm" id="genPattern">
+                        {% for pat in patterns %}
+                        <option value="{{ pat }}" {% if pat == 'mixed' %}selected{% endif %}>{{ pat }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-6 col-md-2">
+                    <label class="form-label form-label-sm" for="genSeed">Seed</label>
+                    <input type="number" class="form-control form-control-sm" id="genSeed" value="42">
+                </div>
+                <div class="col-6 col-md-3 d-flex align-items-end">
+                    <div class="form-check mb-1">
+                        <input class="form-check-input" type="checkbox" id="genReplace" checked>
+                        <label class="form-check-label small" for="genReplace">Replace existing</label>
+                    </div>
+                </div>
+                <div class="col-12 d-flex gap-2 flex-wrap">
+                    <button type="submit" class="btn btn-primary btn-sm nexus-btn-primary">Generate Tasks</button>
+                    <button type="button" class="btn btn-outline-primary btn-sm" id="loadSampleTasksBtn">Load Sample Dataset (10)</button>
+                    <button type="button" class="btn btn-outline-danger btn-sm ms-auto" id="clearTasksBtn">Clear All Tasks</button>
+                </div>
+            </form>
+
+            <hr class="my-3">
+
+            <form id="importTasksForm" class="row g-2 align-items-end">
+                <div class="col-12 col-md-7">
+                    <label class="form-label form-label-sm" for="importFile">Import JSON or CSV Dataset</label>
+                    <input type="file" class="form-control form-control-sm" id="importFile" accept=".json,.csv" required>
+                </div>
+                <div class="col-6 col-md-2">
+                    <div class="form-check mb-1">
+                        <input class="form-check-input" type="checkbox" id="importReplace">
+                        <label class="form-check-label small" for="importReplace">Replace</label>
+                    </div>
+                </div>
+                <div class="col-6 col-md-3">
+                    <button type="submit" class="btn btn-outline-secondary btn-sm w-100">Upload &amp; Import</button>
+                </div>
+            </form>
+        </section>
+    </div>
+</div>
+
+<!-- Filter & Task List -->
+<section class="nexus-card">
+    <div class="card-header-row mb-3 flex-wrap">
+        <h2 class="card-title">Task Queue (<span id="taskCountBadge">0</span>)</h2>
+        <div class="d-flex gap-2 flex-wrap">
+            <input type="search" class="form-control form-control-sm" id="filterSearch" placeholder="Search name..." style="width: 180px;">
+            <select class="form-select form-select-sm" id="filterStatus" style="width: 140px;">
+                <option value="">All Statuses</option>
+                <option value="pending">pending</option>
+                <option value="scheduled">scheduled</option>
+                <option value="running">running</option>
+                <option value="completed">completed</option>
+                <option value="rejected">rejected</option>
+            </select>
+            <select class="form-select form-select-sm" id="filterPriority" style="width: 140px;">
+                <option value="">All Priorities</option>
+                {% for p in range(1, 11) %}
+                <option value="{{ p }}">Priority {{ p }}</option>
+                {% endfor %}
+            </select>
+        </div>
+    </div>
+
+    <div class="table-responsive">
+        <table class="table nexus-table mb-0">
+            <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>Name</th>
+                    <th>CPU</th>
+                    <th>RAM</th>
+                    <th>Exec</th>
+                    <th>Arrival</th>
+                    <th>Deadline</th>
+                    <th>Priority</th>
+                    <th>Profit</th>
+                    <th>Status</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody id="tasksTableBody">
+                <tr><td colspan="11" class="text-center text-muted py-4">Loading tasks...</td></tr>
+            </tbody>
+        </table>
+    </div>
+</section>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+(function () {
+    "use strict";
+    const tbody = document.getElementById("tasksTableBody");
+    const countBadge = document.getElementById("taskCountBadge");
+    const alertHost = document.getElementById("globalAlertHost");
+    let cachedTasks = [];
+
+    function showAlert(msg, kind = "success") {
+        alertHost.innerHTML = `<div class="alert alert-${kind} alert-dismissible fade show py-2 small" role="alert">${msg}<button type="button" class="btn-close btn-sm" data-bs-dismiss="alert"></button></div>`;
+    }
+
+    async function loadTasks() {
+        const params = new URLSearchParams();
+        const search = document.getElementById("filterSearch").value.trim();
+        const status = document.getElementById("filterStatus").value;
+        const priority = document.getElementById("filterPriority").value;
+        if (search) params.set("search", search);
+        if (status) params.set("status", status);
+        if (priority) params.set("priority", priority);
+
+        const res = await fetch(`/api/tasks?${params.toString()}`);
+        const payload = await res.json();
+        cachedTasks = payload.data || [];
+        countBadge.textContent = String(cachedTasks.length);
+
+        if (!cachedTasks.length) {
+            tbody.innerHTML = `<tr><td colspan="11" class="text-center text-muted py-4">No tasks match the current filter. Create, generate, or import tasks above.</td></tr>`;
+            return;
+        }
+
+        tbody.innerHTML = cachedTasks.map(t => `
+            <tr>
+                <td>#${t.task_id}</td>
+                <td class="fw-medium text-dark">${t.name}</td>
+                <td>${t.cpu_required}</td>
+                <td>${t.ram_required} GB</td>
+                <td>${t.execution_time}</td>
+                <td>${t.arrival_time}</td>
+                <td>${t.deadline}</td>
+                <td>${t.priority}</td>
+                <td>${t.profit}</td>
+                <td><span class="status-badge status-${t.status}">${t.status}</span></td>
+                <td>
+                    <button type="button" class="btn btn-outline-secondary btn-xs me-1" data-edit="${t.task_id}">Edit</button>
+                    <button type="button" class="btn btn-outline-danger btn-xs" data-delete="${t.task_id}">Delete</button>
+                </td>
+            </tr>
+        `).join("");
+    }
+
+    function resetForm() {
+        document.getElementById("editTaskId").value = "";
+        document.getElementById("taskFormTitle").textContent = "Create New Task";
+        document.getElementById("saveTaskBtn").textContent = "Create Task";
+        document.getElementById("cancelEditTaskBtn").classList.add("d-none");
+        document.getElementById("taskForm").reset();
+        document.getElementById("taskCpu").value = 2;
+        document.getElementById("taskRam").value = 4;
+        document.getElementById("taskExec").value = 5;
+        document.getElementById("taskDeadline").value = 15;
+        document.getElementById("taskPriority").value = 3;
+        document.getElementById("taskProfit").value = 50;
+        document.getElementById("taskArrival").value = 0;
+    }
+
+    document.getElementById("cancelEditTaskBtn").addEventListener("click", resetForm);
+
+    document.getElementById("taskForm").addEventListener("submit", async function (e) {
+        e.preventDefault();
+        const editId = document.getElementById("editTaskId").value;
+        const body = {
+            name: document.getElementById("taskName").value,
+            cpu_required: Number(document.getElementById("taskCpu").value),
+            ram_required: Number(document.getElementById("taskRam").value),
+            execution_time: Number(document.getElementById("taskExec").value),
+            deadline: Number(document.getElementById("taskDeadline").value),
+            priority: Number(document.getElementById("taskPriority").value),
+            profit: Number(document.getElementById("taskProfit").value),
+            arrival_time: Number(document.getElementById("taskArrival").value),
+            status: document.getElementById("taskStatus").value,
+        };
+        const url = editId ? `/api/tasks/${editId}` : "/api/tasks";
+        const method = editId ? "PUT" : "POST";
+        const res = await fetch(url, {
+            method,
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(body),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+            showAlert(data.message || "Validation error.", "danger");
+            return;
+        }
+        showAlert(editId ? "Task updated." : "Task created.", "success");
+        resetForm();
+        loadTasks();
+    });
+
+    document.getElementById("generateTasksForm").addEventListener("submit", async function (e) {
+        e.preventDefault();
+        const res = await fetch("/api/tasks/generate", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+                count: Number(document.getElementById("genCount").value),
+                pattern: document.getElementById("genPattern").value,
+                seed: Number(document.getElementById("genSeed").value),
+                replace_existing: document.getElementById("genReplace").checked,
+            }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+            showAlert(data.message || "Generation failed.", "danger");
+            return;
+        }
+        showAlert(`Generated ${data.count} reproducible tasks.`, "success");
+        loadTasks();
+    });
+
+    document.getElementById("loadSampleTasksBtn").addEventListener("click", async function () {
+        const res = await fetch("/api/tasks/import", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ sample: true, replace_existing: true }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+            showAlert(data.message || "Failed to load sample tasks.", "danger");
+            return;
+        }
+        showAlert(`Loaded ${data.count} sample tasks.`, "success");
+        loadTasks();
+    });
+
+    document.getElementById("clearTasksBtn").addEventListener("click", async function () {
+        const res = await fetch("/api/tasks", { method: "DELETE" });
+        const data = await res.json();
+        showAlert(`Cleared ${data.deleted || 0} tasks.`, "info");
+        loadTasks();
+    });
+
+    document.getElementById("importTasksForm").addEventListener("submit", async function (e) {
+        e.preventDefault();
+        const fileInput = document.getElementById("importFile");
+        if (!fileInput.files.length) return;
+        const formData = new FormData();
+        formData.append("file", fileInput.files[0]);
+        formData.append("replace_existing", String(document.getElementById("importReplace").checked));
+        const res = await fetch("/api/tasks/import", { method: "POST", body: formData });
+        const data = await res.json();
+        if (!res.ok) {
+            showAlert(data.message || "Import failed.", "danger");
+            return;
+        }
+        showAlert(`Imported ${data.count} validated tasks.`, "success");
+        loadTasks();
+    });
+
+    tbody.addEventListener("click", async function (e) {
+        const editId = e.target.getAttribute("data-edit");
+        const delId = e.target.getAttribute("data-delete");
+        if (editId) {
+            const t = cachedTasks.find(item => String(item.task_id) === editId);
+            if (!t) return;
+            document.getElementById("editTaskId").value = t.task_id;
+            document.getElementById("taskName").value = t.name;
+            document.getElementById("taskCpu").value = t.cpu_required;
+            document.getElementById("taskRam").value = t.ram_required;
+            document.getElementById("taskExec").value = t.execution_time;
+            document.getElementById("taskDeadline").value = t.deadline;
+            document.getElementById("taskPriority").value = t.priority;
+            document.getElementById("taskProfit").value = t.profit;
+            document.getElementById("taskArrival").value = t.arrival_time;
+            document.getElementById("taskStatus").value = t.status;
+            document.getElementById("taskFormTitle").textContent = `Edit Task #${t.task_id}`;
+            document.getElementById("saveTaskBtn").textContent = "Update Task";
+            document.getElementById("cancelEditTaskBtn").classList.remove("d-none");
+        } else if (delId) {
+            const res = await fetch(`/api/tasks/${delId}`, { method: "DELETE" });
+            if (res.ok) {
+                showAlert(`Deleted task #${delId}.`, "info");
+                loadTasks();
+            }
+        }
+    });
+
+    ["filterSearch", "filterStatus", "filterPriority"].forEach(id => {
+        document.getElementById(id).addEventListener("input", loadTasks);
+        document.getElementById(id).addEventListener("change", loadTasks);
+    });
+
+    document.addEventListener("DOMContentLoaded", loadTasks);
+})();
+</script>
+{% endblock %}

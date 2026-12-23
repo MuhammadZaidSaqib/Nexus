@@ -1,0 +1,164 @@
+{% extends "base.html" %}
+
+{% block title %}Algorithms &amp; DAG — NEXUS Cloud{% endblock %}
+{% block page_title %}Algorithms &amp; Complexity Explorer{% endblock %}
+{% block page_subtitle %}Theoretical complexity bounds, DP state tracing, and DAG topological / critical path analysis{% endblock %}
+
+{% block content %}
+<!-- Complexity Profiles Table -->
+<section class="nexus-card mb-4">
+    <div class="card-header-row mb-3">
+        <h2 class="card-title">Algorithmic Complexity Reference (CLO 1–3)</h2>
+        <span class="card-tag">Design &amp; Analysis</span>
+    </div>
+    <div class="table-responsive">
+        <table class="table nexus-table mb-0">
+            <thead>
+                <tr>
+                    <th>Algorithm</th>
+                    <th>Category</th>
+                    <th>Best Case</th>
+                    <th>Expected Case</th>
+                    <th>Worst Case</th>
+                    <th>Space</th>
+                    <th>Academic Notes</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for key, prof in profiles.items() %}
+                <tr>
+                    <td class="fw-semibold text-dark">{{ prof.display_name }}</td>
+                    <td>{{ prof.category }}</td>
+                    <td><code>{{ prof.best_case_time }}</code></td>
+                    <td><code>{{ prof.expected_case_time }}</code></td>
+                    <td><code>{{ prof.worst_case_time }}</code></td>
+                    <td><code>{{ prof.space_complexity }}</code></td>
+                    <td class="small">{{ prof.optimality_note }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+
+<div class="row g-3">
+    <!-- Interactive DAG Critical Path Analyzer -->
+    <div class="col-12 col-lg-6">
+        <section class="nexus-card h-100">
+            <div class="card-header-row mb-2">
+                <h2 class="card-title">DAG Topological Sort &amp; Critical Path</h2>
+                <span class="card-tag">O(V + E)</span>
+            </div>
+            <p class="small text-secondary">Enter tasks and dependency edges to verify cycle-freedom, topological order, and minimum makespan.</p>
+            <div class="mb-2">
+                <label class="form-label form-label-sm" for="dagNodesInput">Nodes (id:duration, comma-separated)</label>
+                <input type="text" class="form-control form-control-sm" id="dagNodesInput" value="T1:4, T2:6, T3:3, T4:5, T5:2">
+            </div>
+            <div class="mb-3">
+                <label class="form-label form-label-sm" for="dagEdgesInput">Edges (u-&gt;v, comma-separated)</label>
+                <input type="text" class="form-control form-control-sm" id="dagEdgesInput" value="T1->T2, T1->T3, T2->T4, T3->T4, T4->T5">
+            </div>
+            <button type="button" class="btn btn-primary btn-sm nexus-btn-primary mb-3" id="analyzeDagBtn">Analyze DAG</button>
+            <div id="dagResultBox" class="p-3 rounded bg-light border small text-secondary">
+                Click "Analyze DAG" to compute topological order and critical path.
+            </div>
+        </section>
+    </div>
+
+    <!-- Interactive DP Trace Explorer -->
+    <div class="col-12 col-lg-6">
+        <section class="nexus-card h-100">
+            <div class="card-header-row mb-2">
+                <h2 class="card-title">Multi-Resource Knapsack DP Trace</h2>
+                <span class="card-tag">O(n × C × R)</span>
+            </div>
+            <p class="small text-secondary">Inspect step-by-step DP[i][c][r] optimality transitions over sample tasks.</p>
+            <div class="row g-2 mb-3">
+                <div class="col-6">
+                    <label class="form-label form-label-sm" for="traceCpu">CPU Capacity (C)</label>
+                    <input type="number" class="form-control form-control-sm" id="traceCpu" value="6" min="1">
+                </div>
+                <div class="col-6">
+                    <label class="form-label form-label-sm" for="traceRam">RAM Capacity (R)</label>
+                    <input type="number" class="form-control form-control-sm" id="traceRam" value="12" min="1">
+                </div>
+            </div>
+            <button type="button" class="btn btn-primary btn-sm nexus-btn-primary mb-3" id="runDpTraceBtn">Run DP Trace</button>
+            <div id="dpTraceBox" class="p-3 rounded bg-light border small text-secondary">
+                Click "Run DP Trace" to inspect optimal subset selection and state counts.
+            </div>
+        </section>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+(function () {
+    "use strict";
+
+    document.getElementById("analyzeDagBtn").addEventListener("click", async function () {
+        const nodesRaw = document.getElementById("dagNodesInput").value.split(",").map(s => s.trim()).filter(Boolean);
+        const edgesRaw = document.getElementById("dagEdgesInput").value.split(",").map(s => s.trim()).filter(Boolean);
+        const nodes = nodesRaw.map(item => {
+            const [id, dur] = item.split(":").map(x => x.trim());
+            return { id, duration: Number(dur || 1) };
+        });
+        const edges = edgesRaw.map(item => item.split("->").map(x => x.trim())).filter(pair => pair.length === 2);
+
+        const res = await fetch("/api/algorithms/dag-analyze", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ nodes, edges }),
+        });
+        const payload = await res.json();
+        const box = document.getElementById("dagResultBox");
+        if (!res.ok) {
+            box.innerHTML = `<span class="text-danger">${payload.message}</span>`;
+            return;
+        }
+        const d = payload.data;
+        if (!d.is_dag) {
+            box.innerHTML = `<strong class="text-danger">Cycle Detected:</strong> ${d.cycle_nodes.join(" → ")}`;
+            return;
+        }
+        box.innerHTML = `
+            <div><strong>Topological Order:</strong> ${d.topological_order.join(" → ")}</div>
+            <div><strong>Critical Path:</strong> <span class="text-primary fw-semibold">${d.critical_path.join(" → ")}</span></div>
+            <div><strong>Minimum Makespan:</strong> ${d.total_duration} time units</div>
+        `;
+    });
+
+    document.getElementById("runDpTraceBtn").addEventListener("click", async function () {
+        const sampleItems = [
+            { task_id: 1, name: "Auth-Worker", cpu_required: 2, ram_required: 4, execution_time: 4, deadline: 10, profit: 45 },
+            { task_id: 2, name: "Analytics-Job", cpu_required: 3, ram_required: 6, execution_time: 6, deadline: 15, profit: 75 },
+            { task_id: 3, name: "Stream-Ingest", cpu_required: 2, ram_required: 4, execution_time: 3, deadline: 12, profit: 50 },
+            { task_id: 4, name: "ML-Scorer", cpu_required: 4, ram_required: 8, execution_time: 7, deadline: 20, profit: 105 },
+        ];
+        const res = await fetch("/api/algorithms/dp-trace", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+                tasks: sampleItems,
+                cpu_capacity: Number(document.getElementById("traceCpu").value),
+                ram_capacity: Number(document.getElementById("traceRam").value),
+            }),
+        });
+        const payload = await res.json();
+        const box = document.getElementById("dpTraceBox");
+        if (!res.ok) {
+            box.innerHTML = `<span class="text-danger">${payload.message}</span>`;
+            return;
+        }
+        const s = payload.data.summary;
+        const steps = s.dp_snapshot.map(st => `<li>Step ${st.step} (${st.task_name}, CPU=${st.cpu_required}, RAM=${st.ram_required}, Val=${st.profit}): Best=${st.best_profit_so_far}</li>`).join("");
+        box.innerHTML = `
+            <div><strong>Selected IDs:</strong> [${s.selected_task_ids.join(", ")}] | <strong>Max Profit:</strong> ${s.total_profit}</div>
+            <div><strong>Used:</strong> ${s.total_cpu}/${s.cpu_capacity} CPU, ${s.total_ram}/${s.ram_capacity} RAM | <strong>States:</strong> ${s.state_count.toLocaleString()}</div>
+            <ul class="mt-2 mb-0 ps-3">${steps}</ul>
+        `;
+    });
+})();
+</script>
+{% endblock %}

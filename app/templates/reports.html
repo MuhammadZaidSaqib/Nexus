@@ -1,0 +1,86 @@
+{% extends "base.html" %}
+
+{% block title %}Reports — NEXUS Cloud{% endblock %}
+{% block page_title %}Experiment Reports{% endblock %}
+{% block page_subtitle %}Download structured JSON, CSV, and Markdown reports from persisted benchmark experiments{% endblock %}
+
+{% block content %}
+<section class="nexus-card mb-4">
+    <div class="card-header-row mb-3">
+        <h2 class="card-title">Recorded Experiments</h2>
+        <a href="/api/benchmarks/export" class="btn btn-outline-primary btn-sm">Export All Benchmarks (CSV)</a>
+    </div>
+    <div class="table-responsive">
+        <table class="table nexus-table mb-0">
+            <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>Experiment Name</th>
+                    <th>Pattern</th>
+                    <th>Size</th>
+                    <th>Seed</th>
+                    <th>Algorithms Recorded</th>
+                    <th>Downloads</th>
+                </tr>
+            </thead>
+            <tbody id="reportsTableBody">
+                <tr><td colspan="7" class="text-center text-muted py-4">Loading recorded experiments...</td></tr>
+            </tbody>
+        </table>
+    </div>
+</section>
+
+<section class="nexus-card d-none" id="reportPreviewCard">
+    <div class="card-header-row mb-2">
+        <h3 class="card-title">Report Preview</h3>
+        <span class="card-tag">JSON</span>
+    </div>
+    <pre class="bg-light border rounded p-3 small mb-0" id="reportPreviewPre" style="max-height: 360px; overflow: auto;"></pre>
+</section>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+(function () {
+    "use strict";
+    async function loadExperiments() {
+        const res = await fetch("/api/benchmarks/results");
+        const payload = await res.json();
+        const exps = payload.data || [];
+        const tbody = document.getElementById("reportsTableBody");
+
+        if (!exps.length) {
+            tbody.innerHTML = `<tr><td colspan="7" class="text-center text-muted py-4">No benchmark experiments recorded yet. Run an experiment on the Benchmarks page first.</td></tr>`;
+            return;
+        }
+
+        tbody.innerHTML = exps.map(exp => `
+            <tr>
+                <td>#${exp.experiment_id}</td>
+                <td class="fw-medium text-dark">${exp.name}</td>
+                <td><code>${exp.workload_pattern}</code></td>
+                <td>${exp.workload_size}</td>
+                <td>${exp.random_seed ?? "—"}</td>
+                <td>${(exp.runs || []).map(r => r.algorithm_name).join(", ") || "—"}</td>
+                <td class="d-flex gap-2">
+                    <a class="btn btn-outline-primary btn-xs" href="/api/reports/experiment/${exp.experiment_id}?format=md">Markdown</a>
+                    <a class="btn btn-outline-secondary btn-xs" href="/api/benchmarks/export?experiment_id=${exp.experiment_id}">CSV</a>
+                    <button type="button" class="btn btn-outline-dark btn-xs" data-preview="${exp.experiment_id}">Preview JSON</button>
+                </td>
+            </tr>
+        `).join("");
+    }
+
+    document.getElementById("reportsTableBody").addEventListener("click", async function (e) {
+        const id = e.target.getAttribute("data-preview");
+        if (!id) return;
+        const res = await fetch(`/api/reports/experiment/${id}`);
+        const payload = await res.json();
+        document.getElementById("reportPreviewCard").classList.remove("d-none");
+        document.getElementById("reportPreviewPre").textContent = JSON.stringify(payload.data, null, 2);
+    });
+
+    document.addEventListener("DOMContentLoaded", loadExperiments);
+})();
+</script>
+{% endblock %}

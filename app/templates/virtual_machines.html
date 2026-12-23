@@ -1,0 +1,252 @@
+{% extends "base.html" %}
+
+{% block title %}Virtual Machines — NEXUS Cloud{% endblock %}
+{% block page_title %}Virtual Machines{% endblock %}
+{% block page_subtitle %}Configure simulated VMs, track CPU/RAM capacity, and manage node availability{% endblock %}
+
+{% block content %}
+<div class="row g-3 mb-4">
+    <div class="col-12 col-lg-5">
+        <section class="nexus-card h-100">
+            <div class="card-header-row">
+                <h2 class="card-title" id="vmFormTitle">Add Virtual Machine</h2>
+                <span class="card-tag">Simulated Node</span>
+            </div>
+            <form id="vmForm" class="row g-2">
+                <input type="hidden" id="editVmId" value="">
+                <div class="col-12">
+                    <label class="form-label form-label-sm" for="vmName">VM Name</label>
+                    <input type="text" class="form-control form-control-sm" id="vmName" required placeholder="e.g. VM-04">
+                </div>
+                <div class="col-6">
+                    <label class="form-label form-label-sm" for="vmCpu">Total CPU Cores</label>
+                    <input type="number" class="form-control form-control-sm" id="vmCpu" min="1" value="4" required>
+                </div>
+                <div class="col-6">
+                    <label class="form-label form-label-sm" for="vmRam">Total RAM (GB)</label>
+                    <input type="number" class="form-control form-control-sm" id="vmRam" min="1" value="8" required>
+                </div>
+                <div class="col-6">
+                    <label class="form-label form-label-sm" for="vmSpeed">Processing Speed</label>
+                    <input type="number" class="form-control form-control-sm" id="vmSpeed" min="0.1" step="0.1" value="1.0" required>
+                </div>
+                <div class="col-6">
+                    <label class="form-label form-label-sm" for="vmCost">Cost / Time Unit</label>
+                    <input type="number" class="form-control form-control-sm" id="vmCost" min="0" step="0.1" value="2.0" required>
+                </div>
+                <div class="col-12">
+                    <label class="form-label form-label-sm" for="vmStatus">Status</label>
+                    <select class="form-select form-select-sm" id="vmStatus">
+                        <option value="available">available</option>
+                        <option value="busy">busy</option>
+                        <option value="offline">offline</option>
+                    </select>
+                </div>
+                <div class="col-12 d-flex gap-2 mt-3">
+                    <button type="submit" class="btn btn-primary btn-sm nexus-btn-primary" id="saveVmBtn">Add VM</button>
+                    <button type="button" class="btn btn-outline-secondary btn-sm d-none" id="cancelEditVmBtn">Cancel Edit</button>
+                </div>
+            </form>
+        </section>
+    </div>
+
+    <div class="col-12 col-lg-7">
+        <section class="nexus-card h-100 d-flex flex-column justify-content-between">
+            <div>
+                <div class="card-header-row">
+                    <h2 class="card-title">Cluster Capacity Summary</h2>
+                    <span class="card-tag">SQLite Live</span>
+                </div>
+                <div class="row g-3 mt-1">
+                    <div class="col-6 col-md-3">
+                        <div class="kpi-label">Total VMs</div>
+                        <div class="kpi-value fs-4" id="vmSummaryCount">0</div>
+                    </div>
+                    <div class="col-6 col-md-3">
+                        <div class="kpi-label">Online Nodes</div>
+                        <div class="kpi-value fs-4 text-accent-blue" id="vmSummaryOnline">0</div>
+                    </div>
+                    <div class="col-6 col-md-3">
+                        <div class="kpi-label">Cluster CPU</div>
+                        <div class="kpi-value fs-4" id="vmSummaryCpu">0</div>
+                    </div>
+                    <div class="col-6 col-md-3">
+                        <div class="kpi-label">Cluster RAM</div>
+                        <div class="kpi-value fs-4" id="vmSummaryRam">0 GB</div>
+                    </div>
+                </div>
+            </div>
+            <div class="d-flex gap-2 flex-wrap mt-3 pt-3 border-top">
+                <button type="button" class="btn btn-outline-primary btn-sm" id="seedVmsBtn">Seed Sample VMs (VM-01..03)</button>
+                <button type="button" class="btn btn-outline-secondary btn-sm" id="resetVmsBtn">Reset Available Resources</button>
+            </div>
+        </section>
+    </div>
+</div>
+
+<section class="nexus-card">
+    <div class="card-header-row mb-3">
+        <h2 class="card-title">Configured Virtual Machines</h2>
+        <span class="card-tag">Resource Pool</span>
+    </div>
+    <div class="table-responsive">
+        <table class="table nexus-table mb-0">
+            <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>Name</th>
+                    <th>CPU (Avail / Total)</th>
+                    <th>RAM (Avail / Total)</th>
+                    <th>Speed</th>
+                    <th>Cost / Unit</th>
+                    <th>CPU Util</th>
+                    <th>RAM Util</th>
+                    <th>Status</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody id="vmsTableBody">
+                <tr><td colspan="10" class="text-center text-muted py-4">Loading virtual machines...</td></tr>
+            </tbody>
+        </table>
+    </div>
+</section>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+(function () {
+    "use strict";
+    const tbody = document.getElementById("vmsTableBody");
+    const alertHost = document.getElementById("globalAlertHost");
+    let cachedVms = [];
+
+    function showAlert(msg, kind = "success") {
+        alertHost.innerHTML = `<div class="alert alert-${kind} alert-dismissible fade show py-2 small" role="alert">${msg}<button type="button" class="btn-close btn-sm" data-bs-dismiss="alert"></button></div>`;
+    }
+
+    async function loadVms() {
+        const res = await fetch("/api/vms");
+        const payload = await res.json();
+        cachedVms = payload.data || [];
+
+        const online = cachedVms.filter(v => v.status !== "offline");
+        document.getElementById("vmSummaryCount").textContent = String(cachedVms.length);
+        document.getElementById("vmSummaryOnline").textContent = String(online.length);
+        document.getElementById("vmSummaryCpu").textContent = String(online.reduce((a, b) => a + b.total_cpu, 0));
+        document.getElementById("vmSummaryRam").textContent = `${online.reduce((a, b) => a + b.total_ram, 0)} GB`;
+
+        if (!cachedVms.length) {
+            tbody.innerHTML = `<tr><td colspan="10" class="text-center text-muted py-4">No VMs configured. Add a VM or click "Seed Sample VMs".</td></tr>`;
+            return;
+        }
+
+        tbody.innerHTML = cachedVms.map(v => `
+            <tr>
+                <td>#${v.vm_id}</td>
+                <td class="fw-medium text-dark">${v.name}</td>
+                <td>${v.available_cpu} / ${v.total_cpu}</td>
+                <td>${v.available_ram} / ${v.total_ram} GB</td>
+                <td>${v.processing_speed}x</td>
+                <td>$${Number(v.cost_per_unit).toFixed(2)}</td>
+                <td>${Number(v.cpu_utilization).toFixed(1)}%</td>
+                <td>${Number(v.ram_utilization).toFixed(1)}%</td>
+                <td><span class="status-badge status-${v.status}">${v.status}</span></td>
+                <td>
+                    <button type="button" class="btn btn-outline-secondary btn-xs me-1" data-edit="${v.vm_id}">Edit</button>
+                    <button type="button" class="btn btn-outline-danger btn-xs" data-delete="${v.vm_id}">Delete</button>
+                </td>
+            </tr>
+        `).join("");
+    }
+
+    function resetForm() {
+        document.getElementById("editVmId").value = "";
+        document.getElementById("vmFormTitle").textContent = "Add Virtual Machine";
+        document.getElementById("saveVmBtn").textContent = "Add VM";
+        document.getElementById("cancelEditVmBtn").classList.add("d-none");
+        document.getElementById("vmForm").reset();
+        document.getElementById("vmCpu").value = 4;
+        document.getElementById("vmRam").value = 8;
+        document.getElementById("vmSpeed").value = 1.0;
+        document.getElementById("vmCost").value = 2.0;
+    }
+
+    document.getElementById("cancelEditVmBtn").addEventListener("click", resetForm);
+
+    document.getElementById("vmForm").addEventListener("submit", async function (e) {
+        e.preventDefault();
+        const editId = document.getElementById("editVmId").value;
+        const body = {
+            name: document.getElementById("vmName").value,
+            total_cpu: Number(document.getElementById("vmCpu").value),
+            total_ram: Number(document.getElementById("vmRam").value),
+            processing_speed: Number(document.getElementById("vmSpeed").value),
+            cost_per_unit: Number(document.getElementById("vmCost").value),
+            status: document.getElementById("vmStatus").value,
+        };
+        const url = editId ? `/api/vms/${editId}` : "/api/vms";
+        const method = editId ? "PUT" : "POST";
+        const res = await fetch(url, {
+            method,
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(body),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+            showAlert(data.message || "VM validation error.", "danger");
+            return;
+        }
+        showAlert(editId ? "VM updated." : "VM created.", "success");
+        resetForm();
+        loadVms();
+    });
+
+    document.getElementById("seedVmsBtn").addEventListener("click", async function () {
+        const res = await fetch("/api/vms/seed", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ replace_existing: false }),
+        });
+        const data = await res.json();
+        showAlert(`Seeded ${data.seeded} sample VMs.`, "success");
+        loadVms();
+    });
+
+    document.getElementById("resetVmsBtn").addEventListener("click", async function () {
+        const res = await fetch("/api/vms/reset", { method: "POST" });
+        if (res.ok) {
+            showAlert("All VM available capacities reset.", "info");
+            loadVms();
+        }
+    });
+
+    tbody.addEventListener("click", async function (e) {
+        const editId = e.target.getAttribute("data-edit");
+        const delId = e.target.getAttribute("data-delete");
+        if (editId) {
+            const v = cachedVms.find(item => String(item.vm_id) === editId);
+            if (!v) return;
+            document.getElementById("editVmId").value = v.vm_id;
+            document.getElementById("vmName").value = v.name;
+            document.getElementById("vmCpu").value = v.total_cpu;
+            document.getElementById("vmRam").value = v.total_ram;
+            document.getElementById("vmSpeed").value = v.processing_speed;
+            document.getElementById("vmCost").value = v.cost_per_unit;
+            document.getElementById("vmStatus").value = v.status;
+            document.getElementById("vmFormTitle").textContent = `Edit VM #${v.vm_id}`;
+            document.getElementById("saveVmBtn").textContent = "Update VM";
+            document.getElementById("cancelEditVmBtn").classList.remove("d-none");
+        } else if (delId) {
+            const res = await fetch(`/api/vms/${delId}`, { method: "DELETE" });
+            if (res.ok) {
+                showAlert(`Deleted VM #${delId}.`, "info");
+                loadVms();
+            }
+        }
+    });
+
+    document.addEventListener("DOMContentLoaded", loadVms);
+})();
+</script>
+{% endblock %}

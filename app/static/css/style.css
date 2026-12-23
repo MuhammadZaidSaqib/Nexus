@@ -1,0 +1,587 @@
+/* NEXUS Cloud — Light-Themed SaaS Dashboard Stylesheet */
+
+:root {
+    --nexus-bg: #f8fafc;
+    --nexus-surface: #ffffff;
+    --nexus-surface-muted: #f1f5f9;
+    --nexus-border: #e2e8f0;
+    --nexus-text: #0f172a;
+    --nexus-text-secondary: #475569;
+    --nexus-text-muted: #64748b;
+    --nexus-blue: #2563eb;
+    --nexus-blue-hover: #1d4ed8;
+    --nexus-blue-soft: #eff6ff;
+    --nexus-indigo: #4f46e5;
+    --nexus-indigo-soft: #eef2ff;
+    --nexus-success: #059669;
+    --nexus-success-soft: #ecfdf5;
+    --nexus-warning: #d97706;
+    --nexus-danger: #dc2626;
+    --nexus-shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.04);
+    --nexus-shadow-md: 0 4px 12px rgba(15, 23, 42, 0.05);
+    --nexus-radius: 12px;
+    --sidebar-width: 260px;
+}
+
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    background-color: var(--nexus-bg);
+    color: var(--nexus-text);
+    font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    font-size: 0.9375rem;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+}
+
+/* Layout Shell */
+.nexus-shell {
+    display: flex;
+    min-height: 100vh;
+}
+
+/* Sidebar */
+.nexus-sidebar {
+    width: var(--sidebar-width);
+    background-color: var(--nexus-surface);
+    border-right: 1px solid var(--nexus-border);
+    display: flex;
+    flex-direction: column;
+    padding: 1.25rem 1rem;
+    flex-shrink: 0;
+}
+
+.sidebar-brand {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.25rem 0.5rem 1.25rem;
+    border-bottom: 1px solid var(--nexus-border);
+    margin-bottom: 1.25rem;
+}
+
+.brand-mark {
+    width: 38px;
+    height: 38px;
+    border-radius: 10px;
+    background-color: var(--nexus-blue);
+    color: #ffffff;
+    font-weight: 700;
+    font-size: 0.95rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    letter-spacing: 0.03em;
+}
+
+.brand-title {
+    display: block;
+    font-weight: 700;
+    font-size: 1rem;
+    color: var(--nexus-text);
+    line-height: 1.2;
+}
+
+.brand-subtitle {
+    display: block;
+    font-size: 0.75rem;
+    color: var(--nexus-text-muted);
+}
+
+.sidebar-section {
+    margin-bottom: 1.5rem;
+}
+
+.sidebar-section-label {
+    font-size: 0.7rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--nexus-text-muted);
+    padding: 0 0.625rem;
+    margin-bottom: 0.5rem;
+}
+
+.nexus-nav-link {
+    display: flex;
+    align-items: center;
+    gap: 0.625rem;
+    padding: 0.625rem 0.75rem;
+    border-radius: 8px;
+    color: var(--nexus-text-secondary);
+    text-decoration: none;
+    font-weight: 500;
+    transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.nexus-nav-link:hover {
+    background-color: var(--nexus-surface-muted);
+    color: var(--nexus-text);
+}
+
+.nexus-nav-link.active {
+    background-color: var(--nexus-blue-soft);
+    color: var(--nexus-blue);
+    font-weight: 600;
+}
+
+.nexus-nav-link .nav-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background-color: var(--nexus-border);
+}
+
+.nexus-nav-link.active .nav-dot {
+    background-color: var(--nexus-blue);
+}
+
+.nexus-roadmap-list {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+}
+
+.roadmap-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.5rem 0.75rem;
+    color: var(--nexus-text-muted);
+    font-size: 0.875rem;
+}
+
+.phase-pill {
+    font-size: 0.7rem;
+    font-weight: 600;
+    padding: 0.15rem 0.45rem;
+    border-radius: 999px;
+    background-color: var(--nexus-surface-muted);
+    color: var(--nexus-text-secondary);
+    border: 1px solid var(--nexus-border);
+}
+
+.sidebar-footer {
+    margin-top: auto;
+    padding-top: 1rem;
+    border-top: 1px solid var(--nexus-border);
+}
+
+.sim-badge {
+    background-color: var(--nexus-surface-muted);
+    border: 1px solid var(--nexus-border);
+    border-radius: 10px;
+    padding: 0.75rem;
+}
+
+.sim-badge-title {
+    display: block;
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--nexus-text);
+    margin-bottom: 0.15rem;
+}
+
+.sim-badge-desc {
+    display: block;
+    font-size: 0.75rem;
+    color: var(--nexus-text-secondary);
+}
+
+/* Main Workspace */
+.nexus-main {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.nexus-topbar {
+    background-color: var(--nexus-surface);
+    border-bottom: 1px solid var(--nexus-border);
+    padding: 1rem 1.75rem;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    flex-wrap: wrap;
+}
+
+.topbar-left {
+    display: flex;
+    align-items: center;
+    gap: 0.875rem;
+}
+
+.sidebar-toggle {
+    border: 1px solid var(--nexus-border);
+    background-color: var(--nexus-surface);
+    color: var(--nexus-text);
+    border-radius: 8px;
+    padding: 0.35rem 0.65rem;
+    font-size: 1rem;
+    cursor: pointer;
+}
+
+.topbar-title {
+    font-size: 1.25rem;
+    font-weight: 700;
+    margin: 0;
+    color: var(--nexus-text);
+}
+
+.topbar-subtitle {
+    margin: 0;
+    font-size: 0.8125rem;
+    color: var(--nexus-text-secondary);
+}
+
+.topbar-right {
+    display: flex;
+    align-items: center;
+    gap: 0.625rem;
+}
+
+.status-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.35rem 0.75rem;
+    border-radius: 999px;
+    background-color: var(--nexus-surface-muted);
+    border: 1px solid var(--nexus-border);
+    font-size: 0.8rem;
+    font-weight: 500;
+    color: var(--nexus-text-secondary);
+}
+
+.status-indicator {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    display: inline-block;
+}
+
+.status-checking {
+    background-color: var(--nexus-warning);
+}
+
+.status-healthy {
+    background-color: var(--nexus-success);
+}
+
+.status-error {
+    background-color: var(--nexus-danger);
+}
+
+.phase-header-badge {
+    display: inline-block;
+    padding: 0.35rem 0.75rem;
+    border-radius: 999px;
+    background-color: var(--nexus-indigo-soft);
+    color: var(--nexus-indigo);
+    font-size: 0.8rem;
+    font-weight: 600;
+}
+
+.nexus-content {
+    padding: 1.5rem 1.75rem 2.25rem;
+    max-width: 1440px;
+    width: 100%;
+    margin: 0 auto;
+}
+
+/* Banner */
+.nexus-banner {
+    background-color: var(--nexus-surface);
+    border: 1px solid var(--nexus-border);
+    border-left: 4px solid var(--nexus-blue);
+    border-radius: var(--nexus-radius);
+    padding: 1rem 1.25rem;
+    box-shadow: var(--nexus-shadow-sm);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    flex-wrap: wrap;
+}
+
+.banner-content {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.875rem;
+}
+
+.banner-badge {
+    background-color: var(--nexus-blue-soft);
+    color: var(--nexus-blue);
+    font-size: 0.75rem;
+    font-weight: 600;
+    padding: 0.25rem 0.6rem;
+    border-radius: 6px;
+    white-space: nowrap;
+    margin-top: 0.15rem;
+}
+
+.banner-title {
+    font-size: 0.95rem;
+    font-weight: 600;
+    margin: 0 0 0.2rem;
+    color: var(--nexus-text);
+}
+
+.banner-text {
+    font-size: 0.85rem;
+    color: var(--nexus-text-secondary);
+}
+
+.nexus-btn-primary {
+    background-color: var(--nexus-blue);
+    border-color: var(--nexus-blue);
+    font-weight: 500;
+    padding: 0.45rem 0.9rem;
+    border-radius: 8px;
+}
+
+.nexus-btn-primary:hover {
+    background-color: var(--nexus-blue-hover);
+    border-color: var(--nexus-blue-hover);
+}
+
+/* Cards & KPI Grid */
+.nexus-card {
+    background-color: var(--nexus-surface);
+    border: 1px solid var(--nexus-border);
+    border-radius: var(--nexus-radius);
+    padding: 1.25rem;
+    box-shadow: var(--nexus-shadow-sm);
+}
+
+.kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 1rem;
+}
+
+.kpi-card {
+    transition: box-shadow 0.15s ease;
+}
+
+.kpi-card:hover {
+    box-shadow: var(--nexus-shadow-md);
+}
+
+.kpi-label {
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--nexus-text-secondary);
+    margin-bottom: 0.4rem;
+}
+
+.kpi-value {
+    font-size: 1.625rem;
+    font-weight: 700;
+    color: var(--nexus-text);
+    font-variant-numeric: tabular-nums;
+    line-height: 1.2;
+    margin-bottom: 0.35rem;
+}
+
+.kpi-unit {
+    font-size: 0.95rem;
+    font-weight: 500;
+    color: var(--nexus-text-muted);
+}
+
+.text-accent-blue {
+    color: var(--nexus-blue);
+}
+
+.text-accent-indigo {
+    color: var(--nexus-indigo);
+}
+
+.kpi-meta {
+    font-size: 0.78rem;
+    color: var(--nexus-text-muted);
+}
+
+/* Chart Slots */
+.card-header-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    margin-bottom: 1rem;
+}
+
+.card-title {
+    font-size: 0.95rem;
+    font-weight: 600;
+    margin: 0;
+    color: var(--nexus-text);
+}
+
+.card-tag {
+    font-size: 0.72rem;
+    font-weight: 600;
+    color: var(--nexus-indigo);
+    background-color: var(--nexus-indigo-soft);
+    padding: 0.2rem 0.55rem;
+    border-radius: 6px;
+}
+
+.chart-empty-state {
+    background-color: var(--nexus-bg);
+    border: 1px dashed var(--nexus-border);
+    border-radius: 10px;
+    padding: 2rem 1.25rem;
+    text-align: center;
+    min-height: 160px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+}
+
+.empty-title {
+    font-size: 0.875rem;
+    font-weight: 600;
+    color: var(--nexus-text-secondary);
+    margin: 0 0 0.25rem;
+}
+
+.empty-desc {
+    font-size: 0.8rem;
+    color: var(--nexus-text-muted);
+    margin: 0;
+}
+
+/* Table */
+.nexus-table th {
+    font-size: 0.75rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--nexus-text-muted);
+    border-bottom-color: var(--nexus-border);
+    background-color: var(--nexus-bg);
+}
+
+.nexus-table td {
+    font-size: 0.875rem;
+    color: var(--nexus-text-secondary);
+    border-bottom-color: var(--nexus-border);
+    vertical-align: middle;
+}
+
+.badge-ready {
+    display: inline-block;
+    padding: 0.2rem 0.55rem;
+    border-radius: 999px;
+    font-size: 0.75rem;
+    font-weight: 600;
+    background-color: var(--nexus-success-soft);
+    color: var(--nexus-success);
+}
+
+/* Charts & Status Badges */
+.chart-canvas-wrap {
+    position: relative;
+    height: 220px;
+    width: 100%;
+}
+
+.chart-empty-overlay {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 1rem;
+    background-color: var(--nexus-bg);
+    border: 1px dashed var(--nexus-border);
+    border-radius: 10px;
+    color: var(--nexus-text-muted);
+    font-size: 0.82rem;
+}
+
+.status-badge {
+    display: inline-block;
+    padding: 0.18rem 0.55rem;
+    border-radius: 999px;
+    font-size: 0.73rem;
+    font-weight: 600;
+    text-transform: capitalize;
+}
+
+.status-pending {
+    background-color: #fef3c7;
+    color: #b45309;
+}
+
+.status-scheduled,
+.status-available {
+    background-color: var(--nexus-blue-soft);
+    color: var(--nexus-blue);
+}
+
+.status-running,
+.status-busy {
+    background-color: var(--nexus-indigo-soft);
+    color: var(--nexus-indigo);
+}
+
+.status-completed {
+    background-color: var(--nexus-success-soft);
+    color: var(--nexus-success);
+}
+
+.status-rejected,
+.status-offline {
+    background-color: #fee2e2;
+    color: #b91c1c;
+}
+
+.btn-xs {
+    padding: 0.18rem 0.5rem;
+    font-size: 0.75rem;
+    border-radius: 6px;
+}
+
+/* Responsive Breakpoints */
+@media (max-width: 1199.98px) {
+    .kpi-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 991.98px) {
+    .nexus-sidebar {
+        position: fixed;
+        top: 0;
+        bottom: 0;
+        left: 0;
+        z-index: 1040;
+        transform: translateX(-100%);
+        transition: transform 0.2s ease;
+        box-shadow: var(--nexus-shadow-md);
+    }
+
+    .nexus-sidebar.open {
+        transform: translateX(0);
+    }
+
+    .nexus-content {
+        padding: 1.25rem 1rem;
+    }
+}
+
+@media (max-width: 575.98px) {
+    .kpi-grid {
+        grid-template-columns: 1fr;
+    }
+}
