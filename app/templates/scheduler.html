@@ -114,16 +114,17 @@
 <!-- Past Runs History -->
 <section class="nexus-card">
     <div class="card-header-row mb-3">
-        <h2 class="card-title">Saved Simulation Runs</h2>
-        <span class="card-tag">History</span>
+        <h2 class="card-title">Saved Simulation &amp; VMware Runs</h2>
+        <span class="card-tag">Simulated + Real</span>
     </div>
     <div class="table-responsive">
         <table class="table nexus-table mb-0">
             <thead>
                 <tr>
-                    <th>Run ID</th>
+                    <th>ID</th>
+                    <th>Source</th>
                     <th>Algorithm</th>
-                    <th>Model</th>
+                    <th>Model / Workload</th>
                     <th>Scheduled</th>
                     <th>Rejected</th>
                     <th>Violations</th>
@@ -135,7 +136,7 @@
                 </tr>
             </thead>
             <tbody id="runHistoryBody">
-                <tr><td colspan="11" class="text-center text-muted py-4">Loading history...</td></tr>
+                <tr><td colspan="12" class="text-center text-muted py-4">Loading history...</td></tr>
             </tbody>
         </table>
     </div>

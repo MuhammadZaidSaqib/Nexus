@@ -30,7 +30,33 @@
     </div>
 </section>
 
-<section class="nexus-card d-none" id="reportPreviewCard">
+<section class="nexus-card mt-4" aria-label="Real VMware Job Executions">
+    <div class="card-header-row mb-3">
+        <h2 class="card-title">Real VMware Job Executions</h2>
+        <span class="badge bg-primary">REAL VMWARE</span>
+    </div>
+    <div class="table-responsive">
+        <table class="table nexus-table mb-0">
+            <thead>
+                <tr>
+                    <th>Job ID</th>
+                    <th>Workload</th>
+                    <th>Algorithm</th>
+                    <th>VM</th>
+                    <th>Status</th>
+                    <th>Runtime (ms)</th>
+                    <th>Isolation</th>
+                    <th>Output / Error</th>
+                </tr>
+            </thead>
+            <tbody id="vmwareJobsReportBody">
+                <tr><td colspan="8" class="text-center text-muted py-4">Loading VMware job executions...</td></tr>
+            </tbody>
+        </table>
+    </div>
+</section>
+
+<section class="nexus-card d-none mt-4" id="reportPreviewCard">
     <div class="card-header-row mb-2">
         <h3 class="card-title">Report Preview</h3>
         <span class="card-tag">JSON</span>
@@ -80,7 +106,38 @@
         document.getElementById("reportPreviewPre").textContent = JSON.stringify(payload.data, null, 2);
     });
 
-    document.addEventListener("DOMContentLoaded", loadExperiments);
+    async function loadVmwareJobsReport() {
+        const res = await fetch("/api/vmware/jobs");
+        const payload = await res.json();
+        const jobs = payload.data || [];
+        const tbody = document.getElementById("vmwareJobsReportBody");
+        if (!tbody) return;
+        if (!jobs.length) {
+            tbody.innerHTML = `<tr><td colspan="8" class="text-center text-muted py-4">No real VMware jobs executed yet. Dispatch one from the Virtual Machines page.</td></tr>`;
+            return;
+        }
+        tbody.innerHTML = jobs.map(j => {
+            const detail = j.result ? JSON.stringify(j.result) : (j.error_message || j.logs || "—");
+            const cls = j.status === "completed" ? "status-completed" : "status-rejected";
+            return `
+                <tr>
+                    <td>Job #${j.job_id}</td>
+                    <td><code>${j.workload_type}</code></td>
+                    <td class="fw-semibold">${j.algorithm_used}</td>
+                    <td>${j.vm_name || "Unassigned"}</td>
+                    <td><span class="status-badge ${cls}">${j.status}</span></td>
+                    <td>${j.execution_time_ms != null ? j.execution_time_ms : "—"}</td>
+                    <td><code>${j.isolation_mode || "—"}</code></td>
+                    <td class="small text-muted">${detail}</td>
+                </tr>
+            `;
+        }).join("");
+    }
+
+    document.addEventListener("DOMContentLoaded", function () {
+        loadExperiments();
+        loadVmwareJobsReport();
+    });
 })();
 </script>
 {% endblock %}

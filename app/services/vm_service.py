@@ -115,11 +115,26 @@ def seed_sample_vms(replace_existing: bool = False) -> list[VirtualMachine]:
 
 def vm_to_view_dict(vm: VirtualMachine) -> dict[str, Any]:
     """Serialize VM with derived utilization metrics for UI/API."""
+    data = vm.to_dict()
+    if vm.backend_type == "vmware":
+        if vm.connection_status != "connected":
+            # Never display fabricated 100% usage when a VMware guest agent is disconnected.
+            data["cpu_utilization"] = None
+            data["ram_utilization"] = None
+            return data
+        if vm.last_metrics_json:
+            try:
+                metrics = json.loads(vm.last_metrics_json)
+                if metrics.get("guest_cpu_utilization_pct") is not None:
+                    data["cpu_utilization"] = round(float(metrics["guest_cpu_utilization_pct"]), 2)
+                if metrics.get("guest_ram_used_pct") is not None:
+                    data["ram_utilization"] = round(float(metrics["guest_ram_used_pct"]), 2)
+                if "cpu_utilization" in data and "ram_utilization" in data:
+                    return data
+            except (json.JSONDecodeError, TypeError, ValueError):
+                pass
     used_cpu = max(0, vm.total_cpu - vm.available_cpu)
     used_ram = max(0, vm.total_ram - vm.available_ram)
-    cpu_pct = round((used_cpu / vm.total_cpu) * 100, 2) if vm.total_cpu > 0 else 0.0
-    ram_pct = round((used_ram / vm.total_ram) * 100, 2) if vm.total_ram > 0 else 0.0
-    data = vm.to_dict()
-    data["cpu_utilization"] = cpu_pct
-    data["ram_utilization"] = ram_pct
+    data["cpu_utilization"] = round((used_cpu / vm.total_cpu) * 100, 2) if vm.total_cpu > 0 else 0.0
+    data["ram_utilization"] = round((used_ram / vm.total_ram) * 100, 2) if vm.total_ram > 0 else 0.0
     return data

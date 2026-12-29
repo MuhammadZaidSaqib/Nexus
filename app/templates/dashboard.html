@@ -129,7 +129,7 @@
 </section>
 
 <!-- Recent scheduling runs -->
-<section class="nexus-card recent-runs-card" aria-label="Recent Scheduling Runs">
+<section class="nexus-card recent-runs-card mb-4" aria-label="Recent Scheduling Runs">
     <div class="card-header-row mb-3">
         <div>
             <div class="eyebrow">ACTIVITY LOG</div>
@@ -141,10 +141,11 @@
         <table class="table nexus-table mb-0">
             <thead>
                 <tr>
-                    <th>Run ID</th>
+                    <th>ID</th>
+                    <th>Source</th>
                     <th>Algorithm</th>
-                    <th>Model</th>
-                    <th>Scheduled</th>
+                    <th>Model / Workload</th>
+                    <th>Scheduled / Status</th>
                     <th>Rejected</th>
                     <th>Violations</th>
                     <th>CPU %</th>
@@ -155,11 +156,197 @@
                 </tr>
             </thead>
             <tbody id="recentRunsBody">
-                <tr><td colspan="11" class="text-center text-muted py-4">Loading recent simulation runs...</td></tr>
+                <tr><td colspan="12" class="text-center text-muted py-4">Loading recent simulation runs...</td></tr>
             </tbody>
         </table>
     </div>
 </section>
+
+<!-- Optional VMware Backends Summary + Live Telemetry Chart -->
+<section class="nexus-card feature-chart-card resource-chart-card" aria-label="VMware Live Telemetry">
+    <div class="card-header-row mb-2 flex-wrap gap-2">
+        <div>
+            <div class="eyebrow">LIVE REAL BACKEND</div>
+            <h3 class="card-title">VMware live resource monitor</h3>
+        </div>
+        <div class="d-flex align-items-center gap-2">
+            <span class="chart-period" id="vmwareLiveTimestamp">Waiting...</span>
+            <a href="{{ url_for('vms.vms_page') }}#vmware-section" class="btn btn-outline-primary btn-sm">Manage VMware VMs</a>
+        </div>
+    </div>
+    <p class="small text-secondary mb-3" id="dashboardVmwareStatus">Checking VMware backend availability...</p>
+
+    <div class="resource-totals mb-2" aria-label="Current live VMware utilization">
+        <div class="resource-total">
+            <span class="resource-key"><span class="legend-dot legend-vermilion"></span>Live CPU</span>
+            <strong><span id="vmwLiveCpuVal">—</span><small>%</small></strong>
+        </div>
+        <div class="resource-total">
+            <span class="resource-key"><span class="legend-dot legend-ultramarine"></span>Live RAM</span>
+            <strong><span id="vmwLiveRamVal">—</span><small>%</small></strong>
+        </div>
+        <div class="resource-total">
+            <span class="resource-key"><span class="legend-dot legend-green"></span>Free Pool</span>
+            <strong><span id="vmwLiveFreeVal">—</span></strong>
+        </div>
+    </div>
+
+    <div class="chart-canvas-wrap resource-chart-wrap" style="height: 220px; position: relative;">
+        <canvas id="vmwareLiveChart" aria-label="Live line chart of connected VMware guest CPU and RAM utilization"></canvas>
+        <div class="chart-empty-overlay" id="vmwareLiveEmpty">Connect a VMware guest agent on the Virtual Machines page to stream live CPU &amp; RAM telemetry.</div>
+    </div>
+</section>
+<script>
+(function () {
+    "use strict";
+    const MAX_POINTS = 24;
+    const labels = [];
+    const cpuSeries = [];
+    const ramSeries = [];
+    let liveChart = null;
+    let pollBusy = false;
+
+    function ensureChart() {
+        const canvas = document.getElementById("vmwareLiveChart");
+        if (!canvas || typeof Chart === "undefined") return null;
+        if (liveChart) return liveChart;
+        liveChart = new Chart(canvas.getContext("2d"), {
+            type: "line",
+            data: {
+                labels,
+                datasets: [
+                    {
+                        label: "Guest CPU %",
+                        data: cpuSeries,
+                        borderColor: "#E63922",
+                        backgroundColor: "rgba(230, 57, 34, 0.10)",
+                        fill: true,
+                        tension: 0.35,
+                        pointRadius: 3,
+                        pointBackgroundColor: "#E63922",
+                        borderWidth: 2,
+                    },
+                    {
+                        label: "Guest RAM %",
+                        data: ramSeries,
+                        borderColor: "#1B49C8",
+                        backgroundColor: "rgba(27, 73, 200, 0.10)",
+                        fill: true,
+                        tension: 0.35,
+                        pointRadius: 3,
+                        pointBackgroundColor: "#1B49C8",
+                        borderWidth: 2,
+                    },
+                ],
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                animation: { duration: 300 },
+                interaction: { mode: "index", intersect: false },
+                plugins: {
+                    legend: {
+                        position: "bottom",
+                        labels: { color: "#77736d", usePointStyle: true, boxWidth: 7, font: { size: 11 } },
+                    },
+                    tooltip: {
+                        backgroundColor: "rgba(36, 35, 33, 0.94)",
+                        padding: 10,
+                        cornerRadius: 8,
+                    },
+                },
+                scales: {
+                    x: {
+                        grid: { display: false },
+                        ticks: { color: "#77736d", font: { size: 10 }, maxRotation: 0 },
+                    },
+                    y: {
+                        beginAtZero: true,
+                        max: 100,
+                        grid: { color: "rgba(44, 39, 32, 0.10)" },
+                        ticks: { color: "#77736d", font: { size: 10 }, callback: v => `${v}%` },
+                    },
+                },
+            },
+        });
+        return liveChart;
+    }
+
+    async function pollVmwareLive() {
+        if (pollBusy || document.hidden) return;
+        pollBusy = true;
+        const statusEl = document.getElementById("dashboardVmwareStatus");
+        const emptyEl = document.getElementById("vmwareLiveEmpty");
+        const tsEl = document.getElementById("vmwareLiveTimestamp");
+        try {
+            const stRes = await fetch("/api/vmware/status");
+            const st = (await stRes.json()).data || {};
+            if (!st.available) {
+                statusEl.textContent = "VMware CLI unavailable — NEXUS is running in simulated-only mode.";
+                emptyEl.classList.remove("d-none");
+                return;
+            }
+
+            const listRes = await fetch("/api/vmware/vms");
+            const vmList = (await listRes.json()).data || [];
+
+            if (vmList.length) {
+                await Promise.allSettled(
+                    vmList.map(v => fetch(`/api/vmware/vms/${v.vm_id}/refresh`, { method: "POST" }))
+                );
+            }
+            const freshRes = await fetch("/api/vmware/vms");
+            const freshVms = (await freshRes.json()).data || [];
+            const connected = freshVms.filter(v => v.connection_status === "connected" && v.metrics);
+
+            statusEl.textContent =
+                `VMware backend ready (${st.host_type}): ${st.running_vm_count ?? 0} running on host, ` +
+                `${freshVms.length} registered, ${connected.length} guest agent(s) connected.`;
+
+            if (!connected.length) {
+                emptyEl.classList.remove("d-none");
+                document.getElementById("vmwLiveCpuVal").textContent = "—";
+                document.getElementById("vmwLiveRamVal").textContent = "—";
+                document.getElementById("vmwLiveFreeVal").textContent = "—";
+                return;
+            }
+
+            emptyEl.classList.add("d-none");
+            const avgCpu = connected.reduce((s, v) => s + Number(v.metrics.guest_cpu_utilization_pct || 0), 0) / connected.length;
+            const avgRam = connected.reduce((s, v) => s + Number(v.metrics.guest_ram_used_pct || 0), 0) / connected.length;
+            const freeCpu = connected.reduce((s, v) => s + Number(v.metrics.nexus_available_cpu ?? v.available_cpu ?? 0), 0);
+            const freeRam = connected.reduce((s, v) => s + Number(v.metrics.nexus_available_ram_gb ?? v.available_ram ?? 0), 0);
+
+            document.getElementById("vmwLiveCpuVal").textContent = avgCpu.toFixed(1);
+            document.getElementById("vmwLiveRamVal").textContent = avgRam.toFixed(1);
+            document.getElementById("vmwLiveFreeVal").textContent = `${freeCpu.toFixed(1)} CPU / ${freeRam.toFixed(1)} GB`;
+
+            const nowLabel = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+            labels.push(nowLabel);
+            cpuSeries.push(Number(avgCpu.toFixed(2)));
+            ramSeries.push(Number(avgRam.toFixed(2)));
+            if (labels.length > MAX_POINTS) {
+                labels.shift();
+                cpuSeries.shift();
+                ramSeries.shift();
+            }
+
+            if (tsEl) tsEl.textContent = `Live · ${nowLabel}`;
+            const chart = ensureChart();
+            if (chart) chart.update();
+        } catch (_err) {
+            if (statusEl) statusEl.textContent = "VMware status unavailable — simulated mode remains active.";
+        } finally {
+            pollBusy = false;
+        }
+    }
+
+    document.addEventListener("DOMContentLoaded", function () {
+        pollVmwareLive();
+        window.setInterval(pollVmwareLive, 5000);
+    });
+})();
+</script>
 {% endblock %}
 
 {% block extra_scripts %}

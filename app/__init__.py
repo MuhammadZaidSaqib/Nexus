@@ -28,16 +28,21 @@ def create_app(config_name: Optional[str] = None) -> Flask:
     from app.routes.scheduling import scheduling_bp
     from app.routes.tasks import tasks_bp
     from app.routes.vms import vms_bp
+    from app.routes.vmware import vmware_bp
 
     app.register_blueprint(dashboard_bp)
     app.register_blueprint(tasks_bp)
     app.register_blueprint(vms_bp)
+    app.register_blueprint(vmware_bp)
     app.register_blueprint(scheduling_bp)
     app.register_blueprint(benchmarks_bp)
     app.register_blueprint(reports_bp)
 
     with app.app_context():
         db.create_all()
+        from app.models.migrations import ensure_schema_migrations
+
+        ensure_schema_migrations()
 
     _register_cli_commands(app)
     _register_error_handlers(app)
