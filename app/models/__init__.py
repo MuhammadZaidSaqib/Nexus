@@ -22,6 +22,7 @@ from app.models.experiment import Experiment  # noqa: E402
 from app.models.schedule import SchedulingResult, SchedulingRun  # noqa: E402
 from app.models.task import Task  # noqa: E402
 from app.models.virtual_machine import VirtualMachine  # noqa: E402
+from app.models.vmware_job import VMwareJob  # noqa: E402
 
 __all__ = [
     "db",
@@ -30,4 +31,5 @@ __all__ = [
     "SchedulingRun",
     "SchedulingResult",
     "Experiment",
+    "VMwareJob",
 ]

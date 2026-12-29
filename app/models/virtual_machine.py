@@ -18,6 +18,19 @@ class VirtualMachine(db.Model):
     processing_speed = db.Column(db.Float, nullable=False, default=1.0)
     cost_per_unit = db.Column(db.Float, nullable=False, default=1.0)
     status = db.Column(db.String(32), nullable=False, default="available")
+
+    # Optional backend extension fields (safe defaults preserve all simulated VMs)
+    backend_type = db.Column(db.String(32), nullable=False, default="simulated")
+    vmware_vm_id = db.Column(db.String(512), nullable=True)
+    guest_os = db.Column(db.String(120), nullable=True)
+    registration_status = db.Column(db.String(32), nullable=False, default="registered")
+    connection_status = db.Column(db.String(32), nullable=False, default="simulated")
+    power_state = db.Column(db.String(32), nullable=False, default="powered_on")
+    scheduling_enabled = db.Column(db.Boolean, nullable=False, default=True)
+    agent_url = db.Column(db.String(256), nullable=True)
+    last_heartbeat = db.Column(db.DateTime, nullable=True)
+    last_metrics_json = db.Column(db.Text, nullable=True)
+
     created_at = db.Column(
         db.DateTime,
         nullable=False,
@@ -26,6 +39,10 @@ class VirtualMachine(db.Model):
 
     scheduling_results = db.relationship(
         "SchedulingResult",
+        back_populates="virtual_machine",
+    )
+    vmware_jobs = db.relationship(
+        "VMwareJob",
         back_populates="virtual_machine",
     )
 
@@ -41,5 +58,18 @@ class VirtualMachine(db.Model):
             "processing_speed": self.processing_speed,
             "cost_per_unit": self.cost_per_unit,
             "status": self.status,
+            "backend_type": self.backend_type or "simulated",
+            "vmware_vm_id": self.vmware_vm_id,
+            "guest_os": self.guest_os,
+            "registration_status": self.registration_status or "registered",
+            "connection_status": self.connection_status or "simulated",
+            "power_state": self.power_state or "powered_on",
+            "scheduling_enabled": bool(
+                True if self.scheduling_enabled is None else self.scheduling_enabled
+            ),
+            "agent_url": self.agent_url,
+            "last_heartbeat": (
+                self.last_heartbeat.isoformat() if self.last_heartbeat else None
+            ),
             "created_at": self.created_at.isoformat() if self.created_at else None,
         }
