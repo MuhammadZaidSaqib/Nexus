@@ -26,6 +26,15 @@ class Config:
     APP_SUBTITLE: str = "Intelligent Cloud Resource Allocation & Scheduling Simulator"
     APP_PHASE: str = "Phase 1 — Project Foundation"
 
+    # Optional VMware integration (never hardcode credentials)
+    VMWARE_ENABLED: bool = os.environ.get("VMWARE_ENABLED", "1") == "1"
+    VMWARE_VMRUN_PATH: str = os.environ.get("VMWARE_VMRUN_PATH", "")
+    VMWARE_SEARCH_PATHS: str = os.environ.get("VMWARE_SEARCH_PATHS", "")
+    VMWARE_HOST_TYPE: str = os.environ.get("VMWARE_HOST_TYPE", "ws")
+    VMWARE_COMMAND_TIMEOUT_SEC: int = int(os.environ.get("VMWARE_COMMAND_TIMEOUT_SEC", "30"))
+    VMWARE_AGENT_TIMEOUT_SEC: int = int(os.environ.get("VMWARE_AGENT_TIMEOUT_SEC", "15"))
+    VMWARE_AGENT_TOKEN: str = os.environ.get("VMWARE_AGENT_TOKEN", "")
+
 
 class DevelopmentConfig(Config):
     """Local development configuration."""
