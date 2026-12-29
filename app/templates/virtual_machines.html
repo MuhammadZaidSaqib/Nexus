@@ -55,24 +55,28 @@
             <div>
                 <div class="card-header-row">
                     <h2 class="card-title">Cluster Capacity Summary</h2>
-                    <span class="card-tag">SQLite Live</span>
+                    <span class="card-tag" id="clusterLiveTag">Auto-Refreshing Live</span>
                 </div>
                 <div class="row g-3 mt-1">
                     <div class="col-6 col-md-3">
-                        <div class="kpi-label">Total VMs</div>
-                        <div class="kpi-value fs-4" id="vmSummaryCount">0</div>
+                        <div class="kpi-label">Simulated VMs</div>
+                        <div class="kpi-value fs-4" id="simSummaryCount">0</div>
+                        <div class="small text-muted" id="simSummaryCap">0 CPU / 0 GB</div>
                     </div>
                     <div class="col-6 col-md-3">
-                        <div class="kpi-label">Online Nodes</div>
-                        <div class="kpi-value fs-4 text-accent-blue" id="vmSummaryOnline">0</div>
+                        <div class="kpi-label">Real VMware VMs</div>
+                        <div class="kpi-value fs-4 text-accent-blue" id="vmwSummaryCount">0</div>
+                        <div class="small text-muted" id="vmwSummaryCap">0 CPU / 0 GB</div>
                     </div>
                     <div class="col-6 col-md-3">
-                        <div class="kpi-label">Cluster CPU</div>
-                        <div class="kpi-value fs-4" id="vmSummaryCpu">0</div>
+                        <div class="kpi-label">VMware Connected</div>
+                        <div class="kpi-value fs-4 text-accent-blue" id="vmwSummaryConnected">0</div>
+                        <div class="small text-muted" id="vmwSummaryAvail">0 CPU / 0 GB free</div>
                     </div>
                     <div class="col-6 col-md-3">
-                        <div class="kpi-label">Cluster RAM</div>
-                        <div class="kpi-value fs-4" id="vmSummaryRam">0 GB</div>
+                        <div class="kpi-label">Total Online Pool</div>
+                        <div class="kpi-value fs-4" id="vmSummaryOnline">0</div>
+                        <div class="small text-muted" id="vmSummaryTotalCap">0 CPU / 0 GB</div>
                     </div>
                 </div>
             </div>
@@ -95,6 +99,7 @@
                 <tr>
                     <th>ID</th>
                     <th>Name</th>
+                    <th>Backend</th>
                     <th>CPU (Avail / Total)</th>
                     <th>RAM (Avail / Total)</th>
                     <th>Speed</th>
@@ -106,10 +111,114 @@
                 </tr>
             </thead>
             <tbody id="vmsTableBody">
-                <tr><td colspan="10" class="text-center text-muted py-4">Loading virtual machines...</td></tr>
+                <tr><td colspan="11" class="text-center text-muted py-4">Loading virtual machines...</td></tr>
             </tbody>
         </table>
     </div>
+</section>
+
+<!-- Optional VMware Integration Section -->
+<section class="nexus-card mt-4" id="vmware-section" aria-label="VMware Integration">
+    <div class="card-header-row mb-3 flex-wrap">
+        <div>
+            <h2 class="card-title">VMware Virtual Machines (Optional Real Backend)</h2>
+            <p class="small text-secondary mb-0" id="vmwareStatusLine">Checking VMware environment...</p>
+        </div>
+        <div class="d-flex gap-2">
+            <button type="button" class="btn btn-outline-primary btn-sm" id="discoverVmwareBtn">Discover Host VMs</button>
+        </div>
+    </div>
+
+    <div id="vmwareDiscoveredWrap" class="mb-3 d-none">
+        <div class="small fw-semibold mb-2">Discovered Candidate VMs (explicitly click Register to authorize)</div>
+        <div id="vmwareDiscoveredList" class="border rounded p-2 bg-light small"></div>
+    </div>
+
+    <form id="vmwareRegisterForm" class="row g-2 mb-3 align-items-end">
+        <input type="hidden" id="editVmwId" value="">
+        <div class="col-12 col-md-4">
+            <label class="form-label form-label-sm" for="vmwPath">VMX File Path</label>
+            <input type="text" class="form-control form-control-sm" id="vmwPath" placeholder="C:\VMs\ubuntu\ubuntu.vmx" required>
+        </div>
+        <div class="col-6 col-md-2">
+            <label class="form-label form-label-sm" for="vmwName">Display Name</label>
+            <input type="text" class="form-control form-control-sm" id="vmwName" placeholder="Ubuntu-Worker">
+        </div>
+        <div class="col-6 col-md-2">
+            <label class="form-label form-label-sm" for="vmwAgentUrl">Guest Agent URL</label>
+            <input type="url" class="form-control form-control-sm" id="vmwAgentUrl" placeholder="http://192.168.x.x:7100">
+        </div>
+        <div class="col-3 col-md-1">
+            <label class="form-label form-label-sm" for="vmwCpu">CPU</label>
+            <input type="number" class="form-control form-control-sm" id="vmwCpu" min="1" value="2">
+        </div>
+        <div class="col-3 col-md-1">
+            <label class="form-label form-label-sm" for="vmwRam">RAM GB</label>
+            <input type="number" class="form-control form-control-sm" id="vmwRam" min="1" value="4">
+        </div>
+        <div class="col-6 col-md-2 d-flex gap-1">
+            <button type="submit" class="btn btn-primary btn-sm nexus-btn-primary w-100" id="vmwSubmitBtn">Register VMware VM</button>
+            <button type="button" class="btn btn-outline-secondary btn-sm d-none" id="cancelEditVmwBtn">Cancel</button>
+        </div>
+    </form>
+
+    <div id="vmwareAlertHost" class="mb-2"></div>
+
+    <div class="table-responsive mb-3">
+        <table class="table nexus-table mb-0">
+            <thead>
+                <tr>
+                    <th>VM</th>
+                    <th>Power</th>
+                    <th>Guest Agent</th>
+                    <th>Configured Cap</th>
+                    <th>Guest Usage (Live)</th>
+                    <th>NEXUS Available</th>
+                    <th>Scheduling</th>
+                    <th>Controls</th>
+                </tr>
+            </thead>
+            <tbody id="vmwareVmsTableBody">
+                <tr><td colspan="8" class="text-center text-muted py-3">No VMware VMs registered yet.</td></tr>
+            </tbody>
+        </table>
+    </div>
+
+    <!-- Controlled Workload Dispatch -->
+    <form id="vmwareDispatchForm" class="row g-2 pt-3 border-top align-items-end">
+        <div class="col-12">
+            <div class="small fw-semibold">Execute Controlled Python Workload on Registered VMware VM</div>
+        </div>
+        <div class="col-6 col-md-3">
+            <label class="form-label form-label-sm" for="jobWorkload">Workload Type</label>
+            <select class="form-select form-select-sm" id="jobWorkload">
+                <option value="prime_count">prime_count</option>
+                <option value="matrix_multiply">matrix_multiply</option>
+                <option value="sort_benchmark">sort_benchmark</option>
+                <option value="hash_compute">hash_compute</option>
+                <option value="sleep_probe">sleep_probe</option>
+            </select>
+        </div>
+        <div class="col-6 col-md-2">
+            <label class="form-label form-label-sm" for="jobAlgo">DAA Algorithm</label>
+            <select class="form-select form-select-sm" id="jobAlgo">
+                <option value="edf">EDF</option>
+                <option value="sjf">SJF</option>
+                <option value="priority">Priority</option>
+            </select>
+        </div>
+        <div class="col-6 col-md-2">
+            <label class="form-label form-label-sm" for="jobCpu">Need CPU</label>
+            <input type="number" class="form-control form-control-sm" id="jobCpu" min="1" value="1">
+        </div>
+        <div class="col-6 col-md-2">
+            <label class="form-label form-label-sm" for="jobRam">Need RAM (GB)</label>
+            <input type="number" class="form-control form-control-sm" id="jobRam" min="1" value="1">
+        </div>
+        <div class="col-12 col-md-3">
+            <button type="submit" class="btn btn-outline-primary btn-sm w-100">Dispatch Job</button>
+        </div>
+    </form>
 </section>
 {% endblock %}
 
@@ -122,7 +231,10 @@
     let cachedVms = [];
 
     function showAlert(msg, kind = "success") {
-        alertHost.innerHTML = `<div class="alert alert-${kind} alert-dismissible fade show py-2 small" role="alert">${msg}<button type="button" class="btn-close btn-sm" data-bs-dismiss="alert"></button></div>`;
+        const html = `<div class="alert alert-${kind} alert-dismissible fade show py-2 small" role="alert">${msg}<button type="button" class="btn-close btn-sm" data-bs-dismiss="alert"></button></div>`;
+        alertHost.innerHTML = html;
+        const vmwAlert = document.getElementById("vmwareAlertHost");
+        if (vmwAlert) vmwAlert.innerHTML = html;
     }
 
     async function loadVms() {
@@ -130,14 +242,32 @@
         const payload = await res.json();
         cachedVms = payload.data || [];
 
-        const online = cachedVms.filter(v => v.status !== "offline");
-        document.getElementById("vmSummaryCount").textContent = String(cachedVms.length);
-        document.getElementById("vmSummaryOnline").textContent = String(online.length);
-        document.getElementById("vmSummaryCpu").textContent = String(online.reduce((a, b) => a + b.total_cpu, 0));
-        document.getElementById("vmSummaryRam").textContent = `${online.reduce((a, b) => a + b.total_ram, 0)} GB`;
+        const simOnline = cachedVms.filter(v => (v.backend_type || "simulated") !== "vmware" && v.status !== "offline");
+        const vmwAll = cachedVms.filter(v => v.backend_type === "vmware");
+        const vmwOnline = vmwAll.filter(v => v.status !== "offline");
+        const vmwConnected = vmwAll.filter(v => v.connection_status === "connected");
+        const allOnline = cachedVms.filter(v => v.status !== "offline");
+
+        const simCpu = simOnline.reduce((a, b) => a + b.total_cpu, 0);
+        const simRam = simOnline.reduce((a, b) => a + b.total_ram, 0);
+        const vmwCpu = vmwAll.reduce((a, b) => a + b.total_cpu, 0);
+        const vmwRam = vmwAll.reduce((a, b) => a + b.total_ram, 0);
+        const vmwAvailCpu = vmwConnected.reduce((a, b) => a + b.available_cpu, 0);
+        const vmwAvailRam = vmwConnected.reduce((a, b) => a + b.available_ram, 0);
+        const totalCpu = allOnline.reduce((a, b) => a + b.total_cpu, 0);
+        const totalRam = allOnline.reduce((a, b) => a + b.total_ram, 0);
+
+        document.getElementById("simSummaryCount").textContent = String(cachedVms.filter(v => (v.backend_type || "simulated") !== "vmware").length);
+        document.getElementById("simSummaryCap").textContent = `${simCpu} CPU / ${simRam} GB`;
+        document.getElementById("vmwSummaryCount").textContent = String(vmwAll.length);
+        document.getElementById("vmwSummaryCap").textContent = `${vmwCpu} CPU / ${vmwRam} GB`;
+        document.getElementById("vmwSummaryConnected").textContent = String(vmwConnected.length);
+        document.getElementById("vmwSummaryAvail").textContent = `${vmwAvailCpu} CPU / ${vmwAvailRam} GB free`;
+        document.getElementById("vmSummaryOnline").textContent = String(allOnline.length);
+        document.getElementById("vmSummaryTotalCap").textContent = `${totalCpu} CPU / ${totalRam} GB`;
 
         if (!cachedVms.length) {
-            tbody.innerHTML = `<tr><td colspan="10" class="text-center text-muted py-4">No VMs configured. Add a VM or click "Seed Sample VMs".</td></tr>`;
+            tbody.innerHTML = `<tr><td colspan="11" class="text-center text-muted py-4">No VMs configured. Add a VM or click "Seed Sample VMs".</td></tr>`;
             return;
         }
 
@@ -145,12 +275,13 @@
             <tr>
                 <td>#${v.vm_id}</td>
                 <td class="fw-medium text-dark">${v.name}</td>
+                <td><span class="badge ${v.backend_type === 'vmware' ? 'bg-primary' : 'bg-secondary'}">${(v.backend_type || 'simulated').toUpperCase()}</span></td>
                 <td>${v.available_cpu} / ${v.total_cpu}</td>
                 <td>${v.available_ram} / ${v.total_ram} GB</td>
                 <td>${v.processing_speed}x</td>
                 <td>$${Number(v.cost_per_unit).toFixed(2)}</td>
-                <td>${Number(v.cpu_utilization).toFixed(1)}%</td>
-                <td>${Number(v.ram_utilization).toFixed(1)}%</td>
+                <td>${v.cpu_utilization !== null && v.cpu_utilization !== undefined ? Number(v.cpu_utilization).toFixed(1) + "%" : "N/A"}</td>
+                <td>${v.ram_utilization !== null && v.ram_utilization !== undefined ? Number(v.ram_utilization).toFixed(1) + "%" : "N/A"}</td>
                 <td><span class="status-badge status-${v.status}">${v.status}</span></td>
                 <td>
                     <button type="button" class="btn btn-outline-secondary btn-xs me-1" data-edit="${v.vm_id}">Edit</button>
@@ -227,6 +358,19 @@
         if (editId) {
             const v = cachedVms.find(item => String(item.vm_id) === editId);
             if (!v) return;
+            if (v.backend_type === "vmware") {
+                // Route real VMware VMs to the VMware edit form, NOT the Simulated Node form
+                document.getElementById("editVmwId").value = v.vm_id;
+                document.getElementById("vmwPath").value = v.vmware_vm_id || "";
+                document.getElementById("vmwName").value = v.name || "";
+                document.getElementById("vmwAgentUrl").value = v.agent_url || "";
+                document.getElementById("vmwCpu").value = v.total_cpu || 2;
+                document.getElementById("vmwRam").value = v.total_ram || 4;
+                document.getElementById("vmwSubmitBtn").textContent = "Update VM";
+                document.getElementById("cancelEditVmwBtn").classList.remove("d-none");
+                document.getElementById("vmwareRegisterForm").scrollIntoView({ behavior: "smooth", block: "center" });
+                return;
+            }
             document.getElementById("editVmId").value = v.vm_id;
             document.getElementById("vmName").value = v.name;
             document.getElementById("vmCpu").value = v.total_cpu;
@@ -246,7 +390,242 @@
         }
     });
 
-    document.addEventListener("DOMContentLoaded", loadVms);
+    let cachedVmwVms = [];
+
+    function resetVmwForm() {
+        document.getElementById("editVmwId").value = "";
+        document.getElementById("vmwSubmitBtn").textContent = "Register VMware VM";
+        document.getElementById("cancelEditVmwBtn").classList.add("d-none");
+        document.getElementById("vmwareRegisterForm").reset();
+        document.getElementById("vmwCpu").value = 2;
+        document.getElementById("vmwRam").value = 4;
+    }
+
+    document.getElementById("cancelEditVmwBtn").addEventListener("click", resetVmwForm);
+
+    async function loadVmwareStatusAndVms() {
+        const line = document.getElementById("vmwareStatusLine");
+        try {
+            const [stRes, listRes] = await Promise.all([
+                fetch("/api/vmware/status"),
+                fetch("/api/vmware/vms"),
+            ]);
+            const st = (await stRes.json()).data || {};
+            const vmwList = (await listRes.json()).data || [];
+            cachedVmwVms = vmwList;
+
+            if (st.available) {
+                line.textContent = `VMware CLI detected (${st.host_type}) — ${st.running_vm_count ?? 0} running on host, ${st.registered_vm_count ?? 0} registered, ${st.connected_agent_count ?? 0} agent(s) connected.`;
+            } else {
+                line.textContent = "VMware CLI unavailable — NEXUS simulated mode remains fully operational.";
+            }
+
+            const vmwBody = document.getElementById("vmwareVmsTableBody");
+            if (!vmwList.length) {
+                vmwBody.innerHTML = `<tr><td colspan="8" class="text-center text-muted py-3">No VMware VMs registered yet. Register an existing .vmx path above.</td></tr>`;
+                return;
+            }
+            vmwBody.innerHTML = vmwList.map(v => {
+                const m = v.metrics || {};
+                const guestCpu = m.guest_cpu_utilization_pct != null ? `${m.guest_cpu_utilization_pct}%` : "N/A";
+                const guestRam = m.guest_ram_used_pct != null ? `${m.guest_ram_used_pct}%` : "N/A";
+                const availCpu = m.nexus_available_cpu != null ? m.nexus_available_cpu : v.available_cpu;
+                const availRam = m.nexus_available_ram_gb != null ? `${m.nexus_available_ram_gb} GB` : `${v.available_ram} GB`;
+                return `
+                    <tr>
+                        <td><strong>${v.name}</strong><div class="small text-muted text-truncate" style="max-width:200px">${v.vmware_vm_id || ""}</div></td>
+                        <td><span class="status-badge status-${v.power_state === 'powered_on' ? 'completed' : 'offline'}">${v.power_state}</span></td>
+                        <td>
+                            <span class="status-badge status-${v.connection_status === 'connected' ? 'completed' : 'offline'}">${v.connection_status}</span>
+                            <div class="small text-muted">${v.agent_url ? v.agent_url : "No Agent URL set"}</div>
+                        </td>
+                        <td>${v.configured_cpu} CPU / ${v.configured_ram_gb} GB</td>
+                        <td>CPU ${guestCpu} / RAM ${guestRam}</td>
+                        <td>${availCpu} CPU / ${availRam}</td>
+                        <td>
+                            <button type="button" class="btn btn-xs ${v.scheduling_enabled ? 'btn-outline-success' : 'btn-outline-secondary'}" data-vmw-toggle="${v.vm_id}" data-vmw-enabled="${v.scheduling_enabled}">
+                                ${v.scheduling_enabled ? "Enabled" : "Disabled"}
+                            </button>
+                        </td>
+                        <td class="d-flex gap-1 flex-wrap">
+                            <button type="button" class="btn btn-outline-secondary btn-xs" data-vmw-edit="${v.vm_id}">Edit</button>
+                            <button type="button" class="btn btn-outline-primary btn-xs" data-vmw-refresh="${v.vm_id}">Refresh</button>
+                            <button type="button" class="btn btn-outline-success btn-xs" data-vmw-action="power_on" data-vmw-id="${v.vm_id}">Start</button>
+                            <button type="button" class="btn btn-outline-danger btn-xs" data-vmw-action="shutdown" data-vmw-id="${v.vm_id}">Stop</button>
+                        </td>
+                    </tr>
+                `;
+            }).join("");
+        } catch (_err) {
+            line.textContent = "Unable to query VMware status — simulated mode remains active.";
+        }
+    }
+
+    document.getElementById("discoverVmwareBtn").addEventListener("click", async function () {
+        const res = await fetch("/api/vmware/discover");
+        const payload = await res.json();
+        const wrap = document.getElementById("vmwareDiscoveredWrap");
+        const list = document.getElementById("vmwareDiscoveredList");
+        wrap.classList.remove("d-none");
+        if (!res.ok) {
+            list.innerHTML = `<span class="text-danger">${payload.message || "Discovery failed."}</span>`;
+            return;
+        }
+        const items = payload.data || [];
+        if (!items.length) {
+            list.textContent = "No running VMs or .vmx files found in configured search paths. Set VMWARE_SEARCH_PATHS or enter a .vmx path manually.";
+            return;
+        }
+        list.innerHTML = items.map(it =>
+            `<div class="d-flex justify-content-between align-items-center py-1 border-bottom">
+                <span><strong>${it.name}</strong> — <code>${it.vmware_vm_id}</code> (${it.power_state})</span>
+                <button type="button" class="btn btn-outline-primary btn-xs" data-fill-vmx="${it.vmware_vm_id}" data-fill-name="${it.name}" data-fill-cpu="${it.configured_cpu ?? ''}" data-fill-ram-mb="${it.configured_ram_mb ?? ''}">Use</button>
+            </div>`
+        ).join("");
+    });
+
+    document.getElementById("vmwareDiscoveredList").addEventListener("click", function (e) {
+        const vmx = e.target.getAttribute("data-fill-vmx");
+        if (vmx) {
+            document.getElementById("vmwPath").value = vmx;
+            document.getElementById("vmwName").value = e.target.getAttribute("data-fill-name") || "";
+            const cpu = e.target.getAttribute("data-fill-cpu");
+            const ramMb = e.target.getAttribute("data-fill-ram-mb");
+            if (cpu) document.getElementById("vmwCpu").value = Number(cpu);
+            if (ramMb) document.getElementById("vmwRam").value = Math.max(1, Math.round(Number(ramMb) / 1024));
+        }
+    });
+
+    document.getElementById("vmwareRegisterForm").addEventListener("submit", async function (e) {
+        e.preventDefault();
+        const editId = document.getElementById("editVmwId").value;
+        const body = {
+            vmware_vm_id: document.getElementById("vmwPath").value,
+            name: document.getElementById("vmwName").value || undefined,
+            agent_url: document.getElementById("vmwAgentUrl").value.trim(),
+            total_cpu: Number(document.getElementById("vmwCpu").value),
+            total_ram: Number(document.getElementById("vmwRam").value),
+        };
+        const url = editId ? `/api/vmware/vms/${editId}` : "/api/vmware/register";
+        const method = editId ? "PUT" : "POST";
+        const res = await fetch(url, {
+            method,
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(body),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+            showAlert(data.message || (editId ? "Update failed." : "Registration failed."), "danger");
+            return;
+        }
+        showAlert(editId ? "Updated VMware VM configuration." : "Registered VMware VM.", "success");
+        resetVmwForm();
+        loadVms();
+        loadVmwareStatusAndVms();
+    });
+
+    document.getElementById("vmwareVmsTableBody").addEventListener("click", async function (e) {
+        const editId = e.target.getAttribute("data-vmw-edit");
+        const refreshId = e.target.getAttribute("data-vmw-refresh");
+        const toggleId = e.target.getAttribute("data-vmw-toggle");
+        const action = e.target.getAttribute("data-vmw-action");
+        const actionId = e.target.getAttribute("data-vmw-id");
+
+        if (editId) {
+            const v = cachedVmwVms.find(item => String(item.vm_id) === editId);
+            if (!v) return;
+            document.getElementById("editVmwId").value = v.vm_id;
+            document.getElementById("vmwPath").value = v.vmware_vm_id || "";
+            document.getElementById("vmwName").value = v.name || "";
+            document.getElementById("vmwAgentUrl").value = v.agent_url || "";
+            document.getElementById("vmwCpu").value = v.configured_cpu || v.total_cpu || 2;
+            document.getElementById("vmwRam").value = v.configured_ram_gb || v.total_ram || 4;
+            document.getElementById("vmwSubmitBtn").textContent = "Update VM";
+            document.getElementById("cancelEditVmwBtn").classList.remove("d-none");
+            document.getElementById("vmwareRegisterForm").scrollIntoView({ behavior: "smooth", block: "center" });
+            return;
+        }
+
+        if (refreshId) {
+            const res = await fetch(`/api/vmware/vms/${refreshId}/refresh`, { method: "POST" });
+            const payload = await res.json();
+            showAlert(payload.data?.refresh_error || "VMware VM status refreshed.", payload.data?.refresh_error ? "warning" : "info");
+            loadVmwareStatusAndVms();
+        } else if (toggleId) {
+            const cur = e.target.getAttribute("data-vmw-enabled") === "true";
+            await fetch(`/api/vmware/vms/${toggleId}/scheduling`, {
+                method: "PATCH",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ scheduling_enabled: !cur }),
+            });
+            loadVmwareStatusAndVms();
+        } else if (action && actionId) {
+            let confirmFlag = true;
+            if (["shutdown", "power_off", "reboot", "suspend"].includes(action)) {
+                confirmFlag = window.confirm(`Confirm '${action}' on authorized VMware VM #${actionId}?`);
+                if (!confirmFlag) return;
+            }
+            const res = await fetch(`/api/vmware/vms/${actionId}/lifecycle`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ action, confirm: confirmFlag }),
+            });
+            const data = await res.json();
+            showAlert(res.ok ? `Executed '${action}'.` : (data.message || "Action failed."), res.ok ? "success" : "danger");
+            loadVmwareStatusAndVms();
+        }
+    });
+
+    document.getElementById("vmwareDispatchForm").addEventListener("submit", async function (e) {
+        e.preventDefault();
+        const res = await fetch("/api/vmware/jobs/dispatch", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+                workload_type: document.getElementById("jobWorkload").value,
+                algorithm: document.getElementById("jobAlgo").value,
+                cpu_required: Number(document.getElementById("jobCpu").value),
+                ram_required: Number(document.getElementById("jobRam").value),
+            }),
+        });
+        const payload = await res.json();
+        const job = payload.data || {};
+        showAlert(
+            `Job #${job.job_id || "?"}: ${job.status}${job.error_message ? " — " + job.error_message : ""}`,
+            job.status === "completed" ? "success" : "warning"
+        );
+    });
+
+    let autoRefreshBusy = false;
+
+    async function autoRefreshAll() {
+        if (autoRefreshBusy || document.hidden) return;
+        autoRefreshBusy = true;
+        try {
+            const vmwIds = cachedVmwVms.map(v => v.vm_id);
+            if (vmwIds.length) {
+                await Promise.allSettled(
+                    vmwIds.map(id => fetch(`/api/vmware/vms/${id}/refresh`, { method: "POST" }))
+                );
+            }
+            await Promise.all([loadVms(), loadVmwareStatusAndVms()]);
+            const tag = document.getElementById("clusterLiveTag");
+            if (tag) {
+                tag.textContent = `Live · ${new Date().toLocaleTimeString()}`;
+            }
+        } catch (_err) {
+            // Keep UI quiet during transient polling errors
+        } finally {
+            autoRefreshBusy = false;
+        }
+    }
+
+    document.addEventListener("DOMContentLoaded", function () {
+        loadVms();
+        loadVmwareStatusAndVms();
+        // Always auto-refresh real VMware metrics & summary every 5 seconds
+        window.setInterval(autoRefreshAll, 5000);
+    });
 })();
 </script>
 {% endblock %}
