@@ -26,3 +26,4 @@ instance/*.sqlite3
 .idea/
 .DS_Store
 Thumbs.db
+.env
