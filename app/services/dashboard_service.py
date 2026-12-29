@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 from sqlalchemy import func, text
-from app.models import SchedulingResult, SchedulingRun, Task, VirtualMachine, db
+from app.models import SchedulingResult, SchedulingRun, Task, VirtualMachine, VMwareJob, db
 
 
 def get_dashboard_stats() -> dict[str, Any]:
@@ -29,6 +29,11 @@ def get_dashboard_stats() -> dict[str, Any]:
     vm_ram_util: float = round((used_ram / total_ram) * 100, 2) if total_ram > 0 else 0.0
 
     total_runs: int = SchedulingRun.query.count()
+    vmware_total_jobs: int = VMwareJob.query.count()
+    vmware_completed_jobs: int = VMwareJob.query.filter_by(status="completed").count()
+    vmware_failed_jobs: int = VMwareJob.query.filter(
+        VMwareJob.status.in_(["failed", "rejected"])
+    ).count()
     latest_run = SchedulingRun.query.order_by(SchedulingRun.run_id.desc()).first()
 
     # Prefer latest simulation run's time-weighted utilization when available and VM instant util is 0
@@ -102,7 +107,11 @@ def get_dashboard_stats() -> dict[str, Any]:
         "ram_utilization": ram_utilization,
         "deadline_violations": deadline_violations,
         "total_simulated_cost": total_simulated_cost,
-        "total_runs": total_runs,
+        "total_runs": total_runs + vmware_total_jobs,
+        "simulated_runs": total_runs,
+        "vmware_total_jobs": vmware_total_jobs,
+        "vmware_completed_jobs": vmware_completed_jobs,
+        "vmware_failed_jobs": vmware_failed_jobs,
         "latest_run": latest_run.to_dict() if latest_run else None,
         "recent_runs": [r.to_dict() for r in recent_runs],
         "algorithm_comparison": algorithm_comparison,

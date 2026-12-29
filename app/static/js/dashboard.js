@@ -172,28 +172,84 @@
         }
     }
 
-    function renderRecentRunsTable(runs) {
+    async function renderRecentRunsTable(runs) {
         const tbody = document.getElementById("recentRunsBody");
         if (!tbody) return;
-        if (!runs || !runs.length) {
-            tbody.innerHTML = '<tr><td colspan="11" class="text-center text-muted py-4">No simulation runs recorded yet. Visit the Scheduler or Benchmarks page to execute a run.</td></tr>';
+
+        let jobs = [];
+        const vmById = {};
+        try {
+            const [jobsRes, vmwRes] = await Promise.all([
+                fetch("/api/vmware/jobs"),
+                fetch("/api/vmware/vms"),
+            ]);
+            if (jobsRes.ok) {
+                jobs = ((await jobsRes.json()).data) || [];
+            }
+            if (vmwRes.ok) {
+                const vmwVms = ((await vmwRes.json()).data) || [];
+                vmwVms.forEach(v => { vmById[v.vm_id] = v; });
+            }
+        } catch (_err) {
+            jobs = [];
+        }
+
+        const merged = [
+            ...(runs || []).map(run => ({ kind: "simulated", ts: run.created_at || "", item: run })),
+            ...jobs.map(job => ({ kind: "vmware", ts: job.created_at || "", item: job })),
+        ].sort((a, b) => (b.ts > a.ts ? 1 : b.ts < a.ts ? -1 : 0));
+
+        if (!merged.length) {
+            tbody.innerHTML = '<tr><td colspan="12" class="text-center text-muted py-4">No simulation runs or VMware jobs recorded yet.</td></tr>';
             return;
         }
-        tbody.innerHTML = runs.map(run => `
-            <tr>
-                <td>#${run.run_id}</td>
-                <td class="fw-semibold text-dark">${run.algorithm_name}</td>
-                <td><code>${run.execution_model}</code></td>
-                <td>${run.scheduled_tasks} / ${run.total_tasks}</td>
-                <td>${run.rejected_tasks}</td>
-                <td>${run.deadline_violations}</td>
-                <td>${Number(run.cpu_utilization).toFixed(1)}%</td>
-                <td>${Number(run.ram_utilization).toFixed(1)}%</td>
-                <td>${Number(run.makespan).toFixed(2)}</td>
-                <td>$${Number(run.total_cost).toFixed(2)}</td>
-                <td>${run.algorithm_runtime_ms}</td>
-            </tr>
-        `).join("");
+        tbody.innerHTML = merged.slice(0, 12).map(entry => {
+            if (entry.kind === "simulated") {
+                const run = entry.item;
+                return `
+                    <tr>
+                        <td>Run #${run.run_id}</td>
+                        <td><span class="badge bg-secondary">SIMULATED</span></td>
+                        <td class="fw-semibold text-dark">${run.algorithm_name}</td>
+                        <td><code>${run.execution_model}</code></td>
+                        <td>${run.scheduled_tasks} / ${run.total_tasks}</td>
+                        <td>${run.rejected_tasks}</td>
+                        <td>${run.deadline_violations}</td>
+                        <td>${Number(run.cpu_utilization).toFixed(1)}%</td>
+                        <td>${Number(run.ram_utilization).toFixed(1)}%</td>
+                        <td>${Number(run.makespan).toFixed(2)}</td>
+                        <td>$${Number(run.total_cost).toFixed(2)}</td>
+                        <td>${run.algorithm_runtime_ms}</td>
+                    </tr>
+                `;
+            }
+            const job = entry.item;
+            const statusClass = job.status === "completed" ? "status-completed" : "status-rejected";
+            const vmObj = vmById[job.vm_id];
+            const vmMetrics = (vmObj && vmObj.metrics) ? vmObj.metrics : {};
+            const cpuTxt = vmMetrics.guest_cpu_utilization_pct != null ? `${Number(vmMetrics.guest_cpu_utilization_pct).toFixed(1)}%` : "N/A";
+            const ramTxt = vmMetrics.guest_ram_used_pct != null ? `${Number(vmMetrics.guest_ram_used_pct).toFixed(1)}%` : "N/A";
+            const schedTxt = job.status === "completed" ? "1 / 1" : "0 / 1";
+            const rejectedCount = job.status === "completed" ? 0 : 1;
+            const violationCount = job.status === "completed" ? 0 : 1;
+            const makespanTxt = job.execution_time_ms != null ? `${Number(job.execution_time_ms).toFixed(1)} ms` : "N/A";
+            return `
+                <tr>
+                    <td>Job #${job.job_id}</td>
+                    <td><span class="badge bg-primary">REAL VMWARE</span></td>
+                    <td class="fw-semibold text-dark">${job.algorithm_used}</td>
+                    <td><code>${job.workload_type}</code> <span class="small text-muted">${job.vm_name || ""}</span></td>
+                    <td>${schedTxt} <span class="status-badge ${statusClass} ms-1">${job.status}</span></td>
+                    <td>${rejectedCount}</td>
+                    <td>${violationCount}</td>
+                    <td>${cpuTxt}</td>
+                    <td>${ramTxt}</td>
+                    <td>${makespanTxt}</td>
+                    <td>Local</td>
+                    <td>${job.execution_time_ms != null ? job.execution_time_ms : "N/A"}</td>
+                </tr>
+            `;
+        }).join("");
     }
 
     async function refreshStats() {
