@@ -19,6 +19,15 @@ def _enable_sqlite_foreign_keys(dbapi_connection: Any, _connection_record: Any) 
 
 
 from app.models.experiment import Experiment  # noqa: E402
+from app.models.real_execution import (  # noqa: E402
+    ExecutionJob,
+    JobDependency,
+    JobExecution,
+    RuntimeObservation,
+    SchedulerDecision,
+    TraceDataset,
+    WorkerReservation,
+)
 from app.models.schedule import SchedulingResult, SchedulingRun  # noqa: E402
 from app.models.task import Task  # noqa: E402
 from app.models.virtual_machine import VirtualMachine  # noqa: E402
@@ -32,4 +41,11 @@ __all__ = [
     "SchedulingResult",
     "Experiment",
     "VMwareJob",
+    "ExecutionJob",
+    "JobDependency",
+    "JobExecution",
+    "RuntimeObservation",
+    "SchedulerDecision",
+    "TraceDataset",
+    "WorkerReservation",
 ]
