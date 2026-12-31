@@ -35,6 +35,58 @@ class Config:
     VMWARE_AGENT_TIMEOUT_SEC: int = int(os.environ.get("VMWARE_AGENT_TIMEOUT_SEC", "15"))
     VMWARE_AGENT_TOKEN: str = os.environ.get("VMWARE_AGENT_TOKEN", "")
 
+    # Global REAL / SIMULATION execution mode (view context only; defaults to REAL)
+    NEXUS_DEFAULT_EXECUTION_MODE: str = (
+        os.environ.get("NEXUS_DEFAULT_EXECUTION_MODE", "REAL").strip().upper()
+    )
+    # Real execution feature gate — disabled by default until explicitly configured
+    NEXUS_REAL_EXECUTION_ENABLED: bool = (
+        os.environ.get("NEXUS_REAL_EXECUTION_ENABLED", "false").strip().lower() == "true"
+    )
+    NEXUS_DOCKER_ENABLED: bool = (
+        os.environ.get("NEXUS_DOCKER_ENABLED", "false").strip().lower() == "true"
+    )
+    NEXUS_DOCKER_ALLOWED_IMAGES: str = os.environ.get(
+        "NEXUS_DOCKER_ALLOWED_IMAGES", "nexus-python-worker:stable,python:3.11-slim"
+    )
+    NEXUS_DOCKER_DEFAULT_NETWORK: str = os.environ.get("NEXUS_DOCKER_DEFAULT_NETWORK", "none")
+    NEXUS_DOCKER_MAX_CPU: float = float(os.environ.get("NEXUS_DOCKER_MAX_CPU", "4"))
+    NEXUS_DOCKER_MAX_MEMORY_MB: int = int(os.environ.get("NEXUS_DOCKER_MAX_MEMORY_MB", "4096"))
+    NEXUS_DOCKER_DEFAULT_TIMEOUT_SECONDS: int = int(
+        os.environ.get("NEXUS_DOCKER_DEFAULT_TIMEOUT_SECONDS", "300")
+    )
+    NEXUS_DOCKER_LOG_LIMIT_MB: int = int(os.environ.get("NEXUS_DOCKER_LOG_LIMIT_MB", "10"))
+    NEXUS_DOCKER_STATS_INTERVAL_SECONDS: float = float(
+        os.environ.get("NEXUS_DOCKER_STATS_INTERVAL_SECONDS", "1")
+    )
+
+    # Real queue / scheduler settings
+    NEXUS_REAL_SCHEDULER_ENABLED: bool = (
+        os.environ.get("NEXUS_REAL_SCHEDULER_ENABLED", "false").strip().lower() == "true"
+    )
+    NEXUS_SCHEDULER_POLL_SECONDS: float = float(
+        os.environ.get("NEXUS_SCHEDULER_POLL_SECONDS", "2")
+    )
+    NEXUS_SCHEDULER_MAX_DISPATCH_PER_TICK: int = int(
+        os.environ.get("NEXUS_SCHEDULER_MAX_DISPATCH_PER_TICK", "10")
+    )
+    NEXUS_WORKER_MAX_CONCURRENT_JOBS: int = int(
+        os.environ.get("NEXUS_WORKER_MAX_CONCURRENT_JOBS", "2")
+    )
+    NEXUS_WORKER_OFFLINE_AFTER_SECONDS: int = int(
+        os.environ.get("NEXUS_WORKER_OFFLINE_AFTER_SECONDS", "45")
+    )
+
+    # Runtime estimator (transparent median / EMA — no ML)
+    NEXUS_RUNTIME_ESTIMATOR: str = os.environ.get("NEXUS_RUNTIME_ESTIMATOR", "median").lower()
+    NEXUS_RUNTIME_EMA_ALPHA: float = float(os.environ.get("NEXUS_RUNTIME_EMA_ALPHA", "0.3"))
+    NEXUS_RUNTIME_MIN_SAMPLES: int = int(os.environ.get("NEXUS_RUNTIME_MIN_SAMPLES", "3"))
+
+    # Simulation-only public cloud trace storage (large files remain outside Git)
+    NEXUS_TRACE_DATA_DIR: str = os.environ.get(
+        "NEXUS_TRACE_DATA_DIR", str((BASE_DIR / "local_traces").as_posix())
+    )
+
 
 class DevelopmentConfig(Config):
     """Local development configuration."""
