@@ -1,0 +1,148 @@
+{% extends "base.html" %}
+
+{% block title %}Public Trace Replay — NEXUS Cloud{% endblock %}
+{% block page_title %}Public Cloud Trace Replay{% endblock %}
+{% block page_subtitle %}SIMULATION MODE ONLY — Import &amp; replay Borg, Alibaba, or Azure trace subsets on the virtual clock{% endblock %}
+
+{% block content %}
+<div class="alert alert-secondary small mb-4">
+    <strong>SIMULATION · TRACE REPLAY</strong> — Imported traces run strictly on the deterministic simulator clock. Missing source fields remain <code>NULL</code> and are never fabricated. Zero Docker or VMware workers are invoked.
+</div>
+
+<section class="nexus-card mb-4">
+    <div class="card-header-row mb-2">
+        <h2 class="card-title">Import Trace Subset (CSV / JSON)</h2>
+        <span class="card-tag">Simulation Only</span>
+    </div>
+    <form id="traceImportForm" class="row g-2">
+        <div class="col-4">
+            <label class="form-label form-label-sm" for="trName">Dataset Name</label>
+            <input type="text" class="form-control form-control-sm" id="trName" required placeholder="e.g. Borg-Sample-01">
+        </div>
+        <div class="col-3">
+            <label class="form-label form-label-sm" for="trSource">Source</label>
+            <select class="form-select form-select-sm" id="trSource">
+                {% for s in sources %}
+                <option value="{{ s }}">{{ s }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="col-2">
+            <label class="form-label form-label-sm" for="trFmt">Format</label>
+            <select class="form-select form-select-sm" id="trFmt">
+                <option value="csv">csv</option>
+                <option value="json">json</option>
+            </select>
+        </div>
+        <div class="col-3">
+            <label class="form-label form-label-sm" for="trVer">Release Version</label>
+            <input type="text" class="form-control form-control-sm" id="trVer" placeholder="e.g. v2018">
+        </div>
+        <div class="col-12">
+            <label class="form-label form-label-sm" for="trContent">Paste Trace Rows</label>
+            <textarea class="form-control form-control-sm font-monospace" id="trContent" rows="5" placeholder="task_index,time,duration_sec,cpu_request,memory_request,priority&#10;1,0,10,2,4,3&#10;2,5000000,8,1,2,5"></textarea>
+        </div>
+        <div class="col-12">
+            <button type="submit" class="btn btn-primary btn-sm nexus-btn-primary">Import Trace Subset</button>
+        </div>
+    </form>
+</section>
+
+<section class="nexus-card">
+    <div class="card-header-row mb-2">
+        <h2 class="card-title">Imported Trace Datasets</h2>
+        <span class="card-tag">SIMULATION · TRACE REPLAY</span>
+    </div>
+    <div class="table-responsive">
+        <table class="table nexus-table mb-0">
+            <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>Name</th>
+                    <th>Source</th>
+                    <th>Accepted / Read</th>
+                    <th>Skipped</th>
+                    <th>Assumptions</th>
+                    <th>Replay</th>
+                </tr>
+            </thead>
+            <tbody id="tracesBody">
+                <tr><td colspan="7" class="text-center text-muted py-4">No trace subsets imported yet.</td></tr>
+            </tbody>
+        </table>
+    </div>
+</section>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+(function () {
+    "use strict";
+    const alertHost = document.getElementById("globalAlertHost");
+    function showAlert(msg, kind = "info") {
+        alertHost.innerHTML = `<div class="alert alert-${kind} alert-dismissible fade show py-2 small">${msg}<button type="button" class="btn-close btn-sm" data-bs-dismiss="alert"></button></div>`;
+    }
+    function hdrs() {
+        return { "Content-Type": "application/json", "X-Nexus-Mode": window.NEXUS_ACTIVE_MODE || "SIMULATION" };
+    }
+
+    async function loadTraces() {
+        const res = await fetch("/api/simulation/traces");
+        const list = ((await res.json()).data) || [];
+        const tbody = document.getElementById("tracesBody");
+        if (!list.length) {
+            tbody.innerHTML = `<tr><td colspan="7" class="text-center text-muted py-4">No trace subsets imported yet.</td></tr>`;
+            return;
+        }
+        tbody.innerHTML = list.map(t => `
+            <tr>
+                <td>#${t.id}</td>
+                <td class="fw-semibold text-dark">${t.name}</td>
+                <td><code>${t.source_name}</code></td>
+                <td>${t.rows_accepted} / ${t.rows_read}</td>
+                <td>${t.rows_skipped}</td>
+                <td class="small text-muted">${t.mapping_assumptions || ""}</td>
+                <td><button type="button" class="btn btn-outline-primary btn-xs" data-replay="${t.id}">Replay (EDF)</button></td>
+            </tr>
+        `).join("");
+    }
+
+    document.getElementById("traceImportForm").addEventListener("submit", async function (e) {
+        e.preventDefault();
+        const res = await fetch("/api/simulation/traces/import", {
+            method: "POST",
+            headers: hdrs(),
+            body: JSON.stringify({
+                name: document.getElementById("trName").value,
+                source_name: document.getElementById("trSource").value,
+                format: document.getElementById("trFmt").value,
+                release_version: document.getElementById("trVer").value,
+                content: document.getElementById("trContent").value,
+            }),
+        });
+        const body = await res.json();
+        showAlert(res.ok ? `Imported trace #${body.data.id} (${body.data.rows_accepted} rows accepted).` : (body.message || "Import failed."), res.ok ? "success" : "danger");
+        if (res.ok) loadTraces();
+    });
+
+    document.getElementById("tracesBody").addEventListener("click", async function (e) {
+        const id = e.target.getAttribute("data-replay");
+        if (!id) return;
+        const res = await fetch(`/api/simulation/traces/${id}/replay`, {
+            method: "POST",
+            headers: hdrs(),
+            body: JSON.stringify({ algorithm: "edf", time_scale: 1.0 }),
+        });
+        const body = await res.json();
+        if (res.ok) {
+            const m = body.data.metrics;
+            showAlert(`SIMULATION · TRACE REPLAY complete (Run #${body.data.run_id}): ${m.scheduled_tasks}/${m.total_tasks} scheduled, makespan ${m.makespan}.`, "success");
+        } else {
+            showAlert(body.message || "Replay failed.", "danger");
+        }
+    });
+
+    document.addEventListener("DOMContentLoaded", loadTraces);
+})();
+</script>
+{% endblock %}

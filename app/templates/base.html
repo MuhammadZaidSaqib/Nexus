@@ -28,13 +28,17 @@
                         <span class="nav-dot" aria-hidden="true"></span>
                         <span>Dashboard</span>
                     </a>
+                    <a class="nexus-nav-link {% if active_page == 'real_jobs' %}active{% endif %}" href="{{ url_for('mode_and_real.real_jobs_page') }}">
+                        <span class="nav-dot" aria-hidden="true"></span>
+                        <span>Real Jobs &amp; Queue</span>
+                    </a>
                     <a class="nexus-nav-link {% if active_page == 'tasks' %}active{% endif %}" href="{{ url_for('tasks.tasks_page') }}">
                         <span class="nav-dot" aria-hidden="true"></span>
                         <span>Tasks Manager</span>
                     </a>
                     <a class="nexus-nav-link {% if active_page == 'vms' %}active{% endif %}" href="{{ url_for('vms.vms_page') }}">
                         <span class="nav-dot" aria-hidden="true"></span>
-                        <span>Virtual Machines</span>
+                        <span>VMs / Workers</span>
                     </a>
                     <a class="nexus-nav-link {% if active_page == 'scheduler' %}active{% endif %}" href="{{ url_for('scheduling.scheduler_page') }}">
                         <span class="nav-dot" aria-hidden="true"></span>
@@ -49,6 +53,10 @@
                     <a class="nexus-nav-link {% if active_page == 'algorithms' %}active{% endif %}" href="{{ url_for('scheduling.algorithms_page') }}">
                         <span class="nav-dot" aria-hidden="true"></span>
                         <span>Algorithms &amp; DAG</span>
+                    </a>
+                    <a class="nexus-nav-link {% if active_page == 'traces' %}active{% endif %}" href="{{ url_for('mode_and_real.traces_page') }}">
+                        <span class="nav-dot" aria-hidden="true"></span>
+                        <span>Trace Replay (Sim)</span>
                     </a>
                     <a class="nexus-nav-link {% if active_page == 'benchmarks' %}active{% endif %}" href="{{ url_for('benchmarks.benchmarks_page') }}">
                         <span class="nav-dot" aria-hidden="true"></span>
@@ -81,12 +89,16 @@
                         <p class="topbar-subtitle">{% block page_subtitle %}Intelligent Cloud Resource Allocation &amp; Scheduling Simulator{% endblock %}</p>
                     </div>
                 </div>
-                <div class="topbar-right">
+                <div class="topbar-right d-flex align-items-center gap-2 flex-wrap">
+                    <div class="btn-group btn-group-sm" role="group" aria-label="Global Execution Mode" id="globalModeSwitcher">
+                        <button type="button" class="btn {% if active_mode == 'REAL' %}btn-danger{% else %}btn-outline-secondary{% endif %}" data-mode-btn="REAL">REAL MODE</button>
+                        <button type="button" class="btn {% if active_mode == 'SIMULATION' %}btn-primary{% else %}btn-outline-secondary{% endif %}" data-mode-btn="SIMULATION">SIMULATION</button>
+                    </div>
                     <span class="status-pill" id="dbHealthPill" title="SQLite Database Status">
                         <span class="status-indicator status-checking" id="dbHealthDot"></span>
                         <span id="dbHealthText">Checking DB...</span>
                     </span>
-                    <span class="phase-header-badge">Simulator v1.0</span>
+                    <span class="phase-header-badge" id="activeModeBadge">{{ active_mode }} MODE</span>
                 </div>
             </header>
 
@@ -101,7 +113,24 @@
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
     <script src="{{ url_for('static', filename='js/charts.js') }}"></script>
     <script>
+        window.NEXUS_ACTIVE_MODE = "{{ active_mode }}";
         (function () {
+            const switcher = document.getElementById("globalModeSwitcher");
+            if (switcher) {
+                switcher.addEventListener("click", async function (e) {
+                    const target = e.target.getAttribute("data-mode-btn");
+                    if (!target || target === window.NEXUS_ACTIVE_MODE) return;
+                    const res = await fetch("/api/mode", {
+                        method: "PUT",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ mode: target }),
+                    });
+                    if (res.ok) {
+                        window.location.reload();
+                    }
+                });
+            }
+
             const sidebar = document.getElementById("nexusSidebar");
             const sidebarToggle = document.getElementById("sidebarToggle");
             if (sidebarToggle && sidebar) {

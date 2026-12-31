@@ -1,0 +1,251 @@
+{% extends "base.html" %}
+
+{% block title %}Real Jobs &amp; Queue — NEXUS Cloud{% endblock %}
+{% block page_title %}Real Jobs &amp; Persistent Queue{% endblock %}
+{% block page_subtitle %}REAL MODE — Approved Docker workloads, DAG dependencies, atomic worker reservations, and measured history{% endblock %}
+
+{% block content %}
+<div class="alert {% if mode_meta.real_execution_enabled %}alert-info{% else %}alert-warning{% endif %} small mb-4">
+    <strong>Active Mode: {{ active_mode }}</strong> —
+    {% if mode_meta.real_execution_enabled %}
+        Real execution is enabled (`NEXUS_REAL_EXECUTION_ENABLED=true`). Jobs dispatch only to online, registered VMware/Linux workers with unreserved capacity.
+    {% else %}
+        Real execution is currently <strong>disabled by default</strong> (`NEXUS_REAL_EXECUTION_ENABLED=false`). You can still submit, validate, and queue jobs and inspect DAG dependencies; no simulated fallback will ever run.
+    {% endif %}
+</div>
+
+<div class="row g-3 mb-4">
+    <!-- Submit Real Job -->
+    <div class="col-12 col-lg-7">
+        <section class="nexus-card h-100">
+            <div class="card-header-row mb-2">
+                <h2 class="card-title">Submit Real Container Job</h2>
+                <span class="badge bg-primary">REAL MODE</span>
+            </div>
+            <form id="realJobForm" class="row g-2">
+                <div class="col-6">
+                    <label class="form-label form-label-sm" for="rjName">Job Name</label>
+                    <input type="text" class="form-control form-control-sm" id="rjName" required placeholder="e.g. Prime-Batch-01">
+                </div>
+                <div class="col-6">
+                    <label class="form-label form-label-sm" for="rjWorkload">Approved Workload</label>
+                    <select class="form-select form-select-sm" id="rjWorkload">
+                        {% for wl in workloads %}
+                        <option value="{{ wl }}">{{ wl }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-6">
+                    <label class="form-label form-label-sm" for="rjImage">Approved Image</label>
+                    <input type="text" class="form-control form-control-sm" id="rjImage" value="python:3.11-slim">
+                </div>
+                <div class="col-3">
+                    <label class="form-label form-label-sm" for="rjCpu">CPU Limit</label>
+                    <input type="number" class="form-control form-control-sm" id="rjCpu" step="0.25" min="0.25" max="4" value="1">
+                </div>
+                <div class="col-3">
+                    <label class="form-label form-label-sm" for="rjRam">RAM (MB)</label>
+                    <input type="number" class="form-control form-control-sm" id="rjRam" min="64" max="4096" value="512">
+                </div>
+                <div class="col-3">
+                    <label class="form-label form-label-sm" for="rjPriority">Priority (1-10)</label>
+                    <input type="number" class="form-control form-control-sm" id="rjPriority" min="1" max="10" value="5">
+                </div>
+                <div class="col-3">
+                    <label class="form-label form-label-sm" for="rjProfit">Profit (DP)</label>
+                    <input type="number" class="form-control form-control-sm" id="rjProfit" min="0" value="20">
+                </div>
+                <div class="col-6">
+                    <label class="form-label form-label-sm" for="rjDeps">Parent Job IDs (comma-sep DAG)</label>
+                    <input type="text" class="form-control form-control-sm" id="rjDeps" placeholder="e.g. 1, 2">
+                </div>
+                <div class="col-12 d-flex align-items-center justify-content-between mt-2">
+                    <label class="small"><input type="checkbox" id="rjRequireDocker" checked> Require Docker isolation</label>
+                    <button type="submit" class="btn btn-primary btn-sm nexus-btn-primary">Submit to Real Queue</button>
+                </div>
+            </form>
+        </section>
+    </div>
+
+    <!-- Scheduler Control & Estimator Stats -->
+    <div class="col-12 col-lg-5">
+        <section class="nexus-card h-100 d-flex flex-column justify-content-between">
+            <div>
+                <div class="card-header-row mb-2">
+                    <h2 class="card-title">Real Scheduler Tick</h2>
+                    <span class="card-tag">DAA Placement</span>
+                </div>
+                <form id="realTickForm" class="row g-2">
+                    <div class="col-6">
+                        <label class="form-label form-label-sm" for="tickAlgo">Ordering Policy</label>
+                        <select class="form-select form-select-sm" id="tickAlgo">
+                            <option value="edf">EDF</option>
+                            <option value="sjf">SJF</option>
+                            <option value="priority">Priority</option>
+                        </select>
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label form-label-sm" for="tickPlace">Placement</label>
+                        <select class="form-select form-select-sm" id="tickPlace">
+                            <option value="best_fit">best_fit</option>
+                            <option value="first_fit">first_fit</option>
+                            <option value="min_completion_time">min_completion_time</option>
+                            <option value="min_cost">min_cost</option>
+                        </select>
+                    </div>
+                    <div class="col-12">
+                        <label class="small"><input type="checkbox" id="tickDp"> Enable placement-aware DP admission</label>
+                    </div>
+                    <div class="col-12">
+                        <button type="submit" class="btn btn-outline-primary btn-sm w-100">Run Scheduler Tick</button>
+                    </div>
+                </form>
+            </div>
+            <div class="pt-3 mt-3 border-top small text-secondary" id="estimatorStatsBox">
+                Loading runtime estimator accuracy (median/EMA, no ML)...
+            </div>
+        </section>
+    </div>
+</div>
+
+<!-- Persistent Real Queue Table -->
+<section class="nexus-card mb-4">
+    <div class="card-header-row mb-2">
+        <h2 class="card-title">Real Execution Jobs &amp; Queue</h2>
+        <button type="button" class="btn btn-outline-secondary btn-xs" id="refreshRealJobsBtn">Refresh</button>
+    </div>
+    <div class="table-responsive">
+        <table class="table nexus-table mb-0">
+            <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>Job</th>
+                    <th>Workload / Image</th>
+                    <th>Limits</th>
+                    <th>Status</th>
+                    <th>Worker</th>
+                    <th>Created</th>
+                    <th>Action</th>
+                </tr>
+            </thead>
+            <tbody id="realJobsBody">
+                <tr><td colspan="8" class="text-center text-muted py-4">Loading real jobs...</td></tr>
+            </tbody>
+        </table>
+    </div>
+</section>
+
+<!-- Workflow DAG Summary -->
+<section class="nexus-card">
+    <div class="card-header-row mb-2">
+        <h2 class="card-title">Real Workflow DAG &amp; Critical Path</h2>
+        <span class="card-tag">Predictions</span>
+    </div>
+    <div id="realDagSummary" class="small text-secondary">Loading dependency graph...</div>
+</section>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+(function () {
+    "use strict";
+    const alertHost = document.getElementById("globalAlertHost");
+    function showAlert(msg, kind = "info") {
+        alertHost.innerHTML = `<div class="alert alert-${kind} alert-dismissible fade show py-2 small">${msg}<button type="button" class="btn-close btn-sm" data-bs-dismiss="alert"></button></div>`;
+    }
+    function hdrs() {
+        return { "Content-Type": "application/json", "X-Nexus-Mode": window.NEXUS_ACTIVE_MODE || "REAL" };
+    }
+
+    async function loadRealState() {
+        const [jobsRes, estRes, dagRes] = await Promise.all([
+            fetch("/api/real/jobs"),
+            fetch("/api/real/estimator/stats"),
+            fetch("/api/real/workflows"),
+        ]);
+        const jobs = ((await jobsRes.json()).data) || [];
+        const est = ((await estRes.json()).data) || {};
+        const dag = ((await dagRes.json()).data) || {};
+
+        const tbody = document.getElementById("realJobsBody");
+        if (!jobs.length) {
+            tbody.innerHTML = `<tr><td colspan="8" class="text-center text-muted py-4">No real jobs submitted yet. No synthetic fallback is shown in REAL MODE.</td></tr>`;
+        } else {
+            tbody.innerHTML = jobs.map(j => `
+                <tr>
+                    <td>#${j.id}</td>
+                    <td class="fw-semibold text-dark">${j.name}</td>
+                    <td><code>${j.workload_type}</code><div class="small text-muted">${j.image}</div></td>
+                    <td>${j.cpu_limit} CPU / ${j.memory_limit_mb} MB</td>
+                    <td><span class="badge ${j.status === 'SUCCEEDED' ? 'bg-success' : (j.status === 'FAILED' || j.status === 'TIMED_OUT' ? 'bg-danger' : 'bg-secondary')}">${j.status}</span></td>
+                    <td>${j.assigned_worker_name || "—"}</td>
+                    <td class="small">${j.created_at ? new Date(j.created_at).toLocaleTimeString() : "—"}</td>
+                    <td>${["BLOCKED", "READY", "QUEUED", "RUNNING"].includes(j.status) ? `<button type="button" class="btn btn-outline-danger btn-xs" data-cancel="${j.id}">Cancel</button>` : "—"}</td>
+                </tr>
+            `).join("");
+        }
+
+        document.getElementById("estimatorStatsBox").textContent = est.observations
+            ? `Estimator (${est.observations} real samples): MAE ${est.mae_sec}s · Median AE ${est.median_ae_sec}s · Bias ${est.bias_sec}s`
+            : "Estimator: 0 measured real observations yet (cold-start uses declared estimate or template default).";
+
+        const cp = dag.critical_path;
+        document.getElementById("realDagSummary").textContent = cp && cp.critical_path && cp.critical_path.length
+            ? `Critical path: ${cp.critical_path.join(" → ")} (${cp.total_duration}s predicted). Edges: ${(dag.edges || []).length}. ${dag.prediction_note}`
+            : `No dependency edges registered yet (${(dag.nodes || []).length} job node(s)).`;
+    }
+
+    document.getElementById("realJobForm").addEventListener("submit", async function (e) {
+        e.preventDefault();
+        const deps = document.getElementById("rjDeps").value.split(",").map(s => Number(s.trim())).filter(n => Number.isInteger(n) && n > 0);
+        const res = await fetch("/api/real/jobs", {
+            method: "POST",
+            headers: hdrs(),
+            body: JSON.stringify({
+                name: document.getElementById("rjName").value,
+                workload_type: document.getElementById("rjWorkload").value,
+                image: document.getElementById("rjImage").value,
+                cpu_limit: Number(document.getElementById("rjCpu").value),
+                memory_limit_mb: Number(document.getElementById("rjRam").value),
+                priority: Number(document.getElementById("rjPriority").value),
+                profit: Number(document.getElementById("rjProfit").value),
+                dependency_ids: deps,
+                require_docker: document.getElementById("rjRequireDocker").checked,
+            }),
+        });
+        const body = await res.json();
+        showAlert(res.ok ? `Submitted real job #${body.data.id} (${body.data.status}).` : (body.message || "Error submitting job."), res.ok ? "success" : "danger");
+        if (res.ok) loadRealState();
+    });
+
+    document.getElementById("realTickForm").addEventListener("submit", async function (e) {
+        e.preventDefault();
+        const res = await fetch("/api/real/scheduler/tick", {
+            method: "POST",
+            headers: hdrs(),
+            body: JSON.stringify({
+                algorithm: document.getElementById("tickAlgo").value,
+                placement_strategy: document.getElementById("tickPlace").value,
+                use_dp_admission: document.getElementById("tickDp").checked,
+            }),
+        });
+        const body = await res.json();
+        const d = body.data || {};
+        showAlert(res.ok ? (d.message || `Dispatched ${(d.dispatched || []).length} job(s), skipped ${d.skipped || 0}.`) : (body.message || "Tick failed."), res.ok ? "info" : "danger");
+        loadRealState();
+    });
+
+    document.getElementById("realJobsBody").addEventListener("click", async function (e) {
+        const cid = e.target.getAttribute("data-cancel");
+        if (!cid) return;
+        const res = await fetch(`/api/real/jobs/${cid}/cancel`, { method: "POST", headers: hdrs() });
+        const body = await res.json();
+        showAlert(res.ok ? `Cancelled job #${cid}.` : (body.message || "Cancel failed."), res.ok ? "warning" : "danger");
+        loadRealState();
+    });
+
+    document.getElementById("refreshRealJobsBtn").addEventListener("click", loadRealState);
+    document.addEventListener("DOMContentLoaded", loadRealState);
+})();
+</script>
+{% endblock %}

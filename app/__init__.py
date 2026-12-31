@@ -24,6 +24,7 @@ def create_app(config_name: Optional[str] = None) -> Flask:
 
     from app.routes.benchmarks import benchmarks_bp
     from app.routes.dashboard import dashboard_bp
+    from app.routes.mode_and_real import mode_bp
     from app.routes.reports import reports_bp
     from app.routes.scheduling import scheduling_bp
     from app.routes.tasks import tasks_bp
@@ -37,6 +38,14 @@ def create_app(config_name: Optional[str] = None) -> Flask:
     app.register_blueprint(scheduling_bp)
     app.register_blueprint(benchmarks_bp)
     app.register_blueprint(reports_bp)
+    app.register_blueprint(mode_bp)
+
+    @app.context_processor
+    def inject_execution_mode() -> dict[str, object]:
+        from app.services.execution_mode_service import get_mode_metadata
+
+        meta = get_mode_metadata()
+        return {"active_mode": meta["mode"], "mode_meta": meta}
 
     with app.app_context():
         db.create_all()
@@ -68,6 +77,28 @@ def _register_cli_commands(app: Flask) -> None:
         vms = vm_service.seed_sample_vms(replace_existing=False)
         tasks = task_service.seed_sample_tasks(replace_existing=False)
         click.echo(f"Seeded {len(vms)} VMs and {len(tasks)} sample tasks.")
+
+    @app.cli.command("run-real-scheduler")
+    @click.option("--algorithm", default="edf", help="edf | sjf | priority")
+    @click.option("--placement", default="best_fit", help="best_fit | first_fit | min_completion_time | min_cost")
+    @click.option("--dp", is_flag=True, help="Enable placement-aware DP admission planning")
+    @click.option("--once", is_flag=True, help="Run a single scheduler tick and exit")
+    def run_real_scheduler_command(algorithm: str, placement: str, dp: bool, once: bool) -> None:
+        """Run the persistent real-job scheduler loop (separate from web requests)."""
+        import time
+        from app.services.real_scheduler_service import run_scheduler_tick
+
+        poll = float(app.config.get("NEXUS_SCHEDULER_POLL_SECONDS", 2.0))
+        while True:
+            result = run_scheduler_tick(
+                algorithm=algorithm,
+                placement_strategy=placement,
+                use_dp_admission=dp,
+            )
+            click.echo(f"[real-scheduler] {result}")
+            if once:
+                break
+            time.sleep(poll)
 
 
 def _register_error_handlers(app: Flask) -> None:
